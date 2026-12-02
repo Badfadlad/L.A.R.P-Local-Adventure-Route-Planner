@@ -35,6 +35,7 @@ test("a map page reached by client-side navigation may load Google Maps", async 
   // Home -> place details, by clicking a result (logged out: logged in, the prompt plans a trip instead)
   await page.goto("/");
   await page.waitForLoadState("networkidle");
+  await expect(page.getByText("La Jolla Cove").first()).toBeVisible(); // the page is ready (its place list loaded)
   await page.getByLabel("What kind of day do you want?").fill("Parks and lunch under $60");
   await page.getByRole("button", { name: "Plan my day" }).click();
   const results = page.getByRole("region", { name: "Recommended for you" });

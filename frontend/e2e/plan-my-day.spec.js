@@ -8,6 +8,8 @@ test("a prompt plans the trip and opens it, then stops can be added from suggest
   await signUpWithApi(page, request, uniqueUser("plan"));
   await page.goto("/");
   await page.waitForLoadState("networkidle");
+  // The page is ready and knows you are logged in (typing earlier can be lost in slower browsers).
+  await expect(page.getByRole("heading", { name: "Your trips" })).toBeVisible();
   await page.getByLabel("What kind of day do you want?").fill("coffee and a park under $60");
   await page.getByRole("button", { name: "Plan my day" }).click();
 
@@ -27,7 +29,7 @@ test("a prompt plans the trip and opens it, then stops can be added from suggest
   await expect(suggestions.getByRole("listitem")).toHaveCount(before - 1);
 
   // Search: asks for recommendations and adds one
-  await page.getByRole("searchbox", { name: "Search for a stop" }).fill("museum");
+  await page.getByRole("searchbox", { name: "Search for a stop" }).fill("lunch and the beach");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const results = page.getByRole("list", { name: "Search results" });
   await results.getByRole("button", { name: /^Add / }).first().click();
