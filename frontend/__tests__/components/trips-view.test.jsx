@@ -20,7 +20,7 @@ const planned = { ...baseTrip, id: 7, name: "San Diego Saturday", status: "plann
 const done = { ...baseTrip, id: 8, name: "Beach day", status: "completed", stop_count: 1 };
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  jest.resetAllMocks();
   localStorage.clear();
   mockSearch = "";
 });

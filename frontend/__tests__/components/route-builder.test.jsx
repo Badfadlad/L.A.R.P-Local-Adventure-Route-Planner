@@ -34,7 +34,7 @@ function makeTrip(places, extra = {}) {
 }
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  jest.resetAllMocks();
   localStorage.clear();
   mockSearch = "trip=7";
   placesApi.list.mockResolvedValue({ data: [coffee, balboa, prado] });

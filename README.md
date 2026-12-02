@@ -79,6 +79,8 @@ Frontend (from `frontend/`):
 - `npm run test:coverage`: thresholds are 50% for statements, branches, functions and lines (currently about 80 / 74 / 79 / 82).
 - `npm run test:e2e`: Playwright on isolated ports 3100 / 8100 with its own `backend/e2e.db`; it never touches the dev database.
 
+Integration tests: Playwright (`frontend/e2e/`) exercises the real Next.js frontend against the real FastAPI backend and an isolated test database (`backend/e2e.db`, ports 3100/8100). Run from `frontend/`: `npm run test:e2e` (first time: `npx playwright install`).
+
 ## Security
 
 - `SECRET_KEY` must be at least 32 characters; placeholders such as `change-me` are rejected. There is no default outside Docker.

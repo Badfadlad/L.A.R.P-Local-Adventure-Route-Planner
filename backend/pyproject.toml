@@ -15,7 +15,7 @@ dependencies = [
     "email-validator>=2.1",
     # Auth (Part 5)
     "python-jose[cryptography]>=3.3",
-    "passlib[bcrypt]>=1.7.4",
+    "bcrypt>=4.1",
     "python-multipart>=0.0.9",
     # PostgreSQL driver (Docker/demo database)
     "psycopg[binary]>=3.2",

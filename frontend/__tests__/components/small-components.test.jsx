@@ -21,6 +21,10 @@ jest.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(""),
 }));
 
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 describe("RequireLogin", () => {
   test("shows a loading skeleton while the saved token is checked", () => {
     mockAuth = { loading: true, isAuthenticated: false };
@@ -142,7 +146,6 @@ describe("DaySchedule", () => {
     render(<DaySchedule stops={list} schedule={buildSchedule(list, { startTime: "09:00", mode: "walking" })} />);
     await userEvent.click(screen.getByRole("button", { name: /export/i }));
     expect(print).toHaveBeenCalledTimes(1);
-    print.mockRestore();
   });
 });
 

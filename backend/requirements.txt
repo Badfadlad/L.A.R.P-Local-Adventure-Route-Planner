@@ -12,7 +12,7 @@ anyio==4.16.0
     #   starlette
     #   watchfiles
 bcrypt==5.1.0
-    # via passlib
+    # via larp-backend
 cffi==2.1.1 ; platform_python_implementation != 'PyPy'
     # via cryptography
 click==8.5.1
@@ -41,8 +41,6 @@ markupsafe==3.0.4
     # via mako
 opentelemetry-api==1.45.3
     # via fastapi
-passlib==1.9.5
-    # via larp-backend
 psycopg==3.3.9
     # via larp-backend
 psycopg-binary==3.3.9 ; implementation_name != 'pypy'

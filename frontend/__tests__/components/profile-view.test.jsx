@@ -41,7 +41,7 @@ function mockData({ profile = me, trips = [completedTrip], bookmarks = [bookmark
 }
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  jest.resetAllMocks();
   localStorage.clear();
   mockSearch = "";
 });
