@@ -10,7 +10,7 @@ import PlaceCard from "@/components/places/PlaceCard";
 import { bookmarksApi, getErrorMessage, placesApi } from "@/api/api";
 import { useAuth } from "@/context/AuthContext";
 import { ALREADY_IN_TRIP, addPlaceToActiveTrip } from "@/lib/activeTrip";
-import { discoverHref, summarizeIntent } from "@/lib/intent";
+import { discoverHref, isEmptyIntent, summarizeIntent } from "@/lib/intent";
 import { CATEGORY_LABELS, formatCost, placeHref, placeName } from "@/lib/places";
 
 /** Inline results under the home-page prompt: what we understood, ranked places, and why. */
@@ -43,7 +43,11 @@ export default function Recommendations({ result, loading, error }) {
 
         {result && !loading && (
           <>
-            {summary && <p className="mt-2 text-muted-foreground">{summary}</p>}
+            {isEmptyIntent(result.intent) && result.results.length > 0 ? (
+              <p className="mt-2 text-muted-foreground">We couldn&apos;t pick out details, so here are popular spots.</p>
+            ) : (
+              summary && <p className="mt-2 text-muted-foreground">{summary}</p>
+            )}
             {status && (
               <p role="status" className="mt-3 rounded-xl bg-brand-soft p-3 text-sm text-brand">
                 {status}

@@ -263,4 +263,23 @@ describe("Google results", () => {
     await search();
     expect(screen.queryByRole("button", { name: /add museum of art/i })).not.toBeInTheDocument();
   });
+
+  test("an empty request says so, and an uncategorised place gets a friendly label", async () => {
+    const empty = { city: "San Diego", area: null, categories: [], keywords: [], meal: null, vibe: [], budget_total: null, party_size: 1 };
+    const other = { ...googleItem, google: { ...googleItem.google, primary_type_display: null, category: "other" } };
+    recommendationsApi.create.mockResolvedValue({ data: { ...googleResponse, intent: empty, results: [other] } });
+    render(<Home />);
+    const region = await search();
+    expect(within(region).getByText("We couldn't pick out details, so here are popular spots.")).toBeInTheDocument();
+    expect(within(region).getByText("Place to visit")).toBeInTheDocument();
+    expect(within(region).queryByText(/^other$/i)).not.toBeInTheDocument();
+  });
+
+  test("a request we understood shows its summary, not the hint", async () => {
+    recommendationsApi.create.mockResolvedValue({ data: googleResponse });
+    render(<Home />);
+    const region = await search();
+    expect(within(region).getByText(summarizeIntent(intent))).toBeInTheDocument();
+    expect(within(region).queryByText(/couldn't pick out details/)).not.toBeInTheDocument();
+  });
 });

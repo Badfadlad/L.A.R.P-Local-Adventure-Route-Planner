@@ -44,3 +44,22 @@ export function discoverHref(intent) {
   if (budget) params.set("budget", String(budget));
   return `/discover${params.size ? `?${params}` : ""}`;
 }
+
+/** True when the backend picked out nothing from the prompt (e.g. "purple elephant quantum lasagna"). */
+export function isEmptyIntent(intent) {
+  if (!intent) return false;
+  return (
+    !intent.area &&
+    !intent.categories?.length &&
+    !intent.keywords?.length &&
+    !intent.meal &&
+    !intent.vibe?.length &&
+    intent.budget_total == null &&
+    !(intent.party_size > 1) &&
+    !intent.date &&
+    !intent.start_time &&
+    !intent.end_time &&
+    !intent.transport_mode &&
+    !intent.open_now
+  );
+}

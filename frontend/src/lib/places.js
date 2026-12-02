@@ -12,7 +12,7 @@ export const CATEGORY_LABELS = {
   viewpoint: "Viewpoint",
   beach: "Beach",
   nightlife: "Nightlife",
-  other: "Other",
+  other: "Place to visit", // Google places we have no closer category for
 };
 
 /**
