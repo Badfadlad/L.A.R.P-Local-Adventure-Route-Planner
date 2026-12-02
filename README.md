@@ -1,65 +1,79 @@
-# Larp
-Project Overview: Our LARP project stands for Local Adventure Route Planner which aims at providing users with an application where they will be able to find interesting local places, make a trip route, calculate expenses, save their routes, favorite locations, as well as provide their feedback via comments.
+# L.A.R.P (Local Adventure Route Planner)
 
-The FastAPI backend lives in [`backend/`](backend/) (data model, project structure: [`backend/README.md`](backend/README.md)). The Next.js + ShadCN UI frontend lives in [`frontend/`](frontend/) (pages, tests, security: [`frontend/README.md`](frontend/README.md)).
+L.A.R.P helps you plan a day out in San Diego. You describe the day you want, and the app suggests places, builds a route, and keeps track of what it will cost. You can save trips, bookmark places and leave reviews after a trip.
 
-## Quick start (Docker only)
+The backend is in [backend/](backend/) and the frontend is in [frontend/](frontend/). Each folder has its own README with more detail.
 
-Prerequisites: Docker Desktop or Docker Engine with Compose v2, and ports 80 and 443 free.
+## Team
+
+- Nutsa Papavadze
+- Arjay Lagera
+- Anay Keswani
+- Mitchell Naguib
+
+## Tech stack
+
+- Frontend: Next.js, React, Tailwind CSS, ShadCN UI
+- Backend: FastAPI, SQLAlchemy, Alembic, Python 3.14 with uv
+- Database: PostgreSQL 18
+- Docker Compose with a Caddy HTTPS proxy
+- Optional APIs: Google Places, Maps and Routes, and Anthropic
+- Tests: pytest, Jest with React Testing Library, and Playwright
+
+## Quick start with Docker
+
+You need Docker with Compose v2, and ports 80 and 443 free.
 
 ```bash
 docker compose up --build
 ```
 
-Then open **https://localhost**. Caddy uses a local certificate, so your browser warns on the first visit: accept / proceed. API docs: https://localhost/docs.
+Open https://localhost. The certificate is local, so your browser will warn you the first time. Accept it and continue. The API docs are at https://localhost/docs.
 
-This starts PostgreSQL 18, the FastAPI backend (Python 3.14, uv), the Next.js frontend (Node 26) and the Caddy HTTPS proxy.
+On the first run, the database is created, migrations run, and 9 sample San Diego places are added. The backend also creates a `SECRET_KEY` and keeps it in the `backend-secret` volume, so you don't need a `.env` file.
 
-On the first run:
+To stop the app:
 
-- The backend entrypoint generates a `SECRET_KEY` and stores it in the `backend-secret` volume. It is reused on restarts and never printed.
-- Migrations run automatically (empty database to head), then the seed adds the sample San Diego places (9; safe to repeat).
+```bash
+docker compose down
+```
 
-No `.env` is needed. Optionally copy `.env.example` to `.env` to set `POSTGRES_PASSWORD`, `SECRET_KEY` or the API keys below.
+Running `docker compose down -v` also deletes the database.
 
-### API keys (optional)
+Older versions used a volume called `db-data` (PostgreSQL 16). The app now uses `pg-data` and leaves `db-data` alone. You can delete `db-data` yourself if you don't need it.
 
-The app works fully without any keys: Home shows our curated picks, maps fall back to the built-in map, routes and budgets use our own estimates, and the "Show real routes" button is hidden. To turn the live features on, put the keys in the **repo-root `.env`** (next to `docker-compose.yml`; never commit it), then `docker compose up -d` again:
+## API keys (optional)
 
-| Variable | Used for |
-|---|---|
-| `GOOGLE_MAPS_SERVER_KEY` | Backend only, never sent to the browser: Google Places results on Home, place details and photos, and **Show real routes** (Google Routes). |
-| `GOOGLE_MAPS_BROWSER_KEY` | The interactive Google map on Discover, place pages and the Route Builder. It is public by design; restrict it by HTTP referrer in Google Cloud. |
-| `ANTHROPIC_API_KEY` | Understanding the Home prompt for logged-in users (falls back to our rules-based parser). |
+The app works without any keys. Home shows our own curated places, maps use a built-in map, and routes and costs use our own estimates.
 
-`EXTERNAL_APIS_ENABLED=false` turns every external call off (and hides the browser key) even when keys are set.
+To turn on the live features, put the keys in the `.env` file in the repo root (next to `docker-compose.yml`) and run `docker compose up -d` again. Never commit this file.
 
-The browser key's referrer restriction only allows **https://localhost** (Docker) and **http://localhost:3000** (local `npm run dev`); any other address shows the built-in map.
+- `GOOGLE_MAPS_SERVER_KEY`: used only by the backend. It powers Google results on Home, place details and photos, and the "Show real routes" button.
+- `GOOGLE_MAPS_BROWSER_KEY`: shows the Google map on Discover, place pages and the Route Builder. Restrict it by HTTP referrer in Google Cloud.
+- `ANTHROPIC_API_KEY`: helps understand what logged-in users type on Home. Without it, the app uses its own rules.
 
-Known limitation: the Google map uses Google's `DEMO_MAP_ID` (required for advanced markers, see `frontend/src/components/maps/GoogleMap.jsx`). It is meant for development, so the map has Google's default style and no custom Map ID settings.
-
-Stop with `docker compose down`. To reset completely, `docker compose down -v` **deletes the database**.
-
-`docker-compose.yml` no longer uses the old `db-data` volume (it held PostgreSQL 16 data); the new one is `pg-data`. The old volume is left untouched; remove it manually only if you don't need it.
+Set `EXTERNAL_APIS_ENABLED=false` to turn off all outside calls, even if keys are set.
 
 ## Local development
 
-Backend (needs [uv](https://docs.astral.sh/uv/)):
+Backend (you need [uv](https://docs.astral.sh/uv/)):
 
 ```bash
 cd backend
-uv sync                              # creates .venv, including the dev group
-cp .env.example .env                 # Windows: copy .env.example .env
-uv run python -c "import secrets; print(secrets.token_urlsafe(48))"   # put the output in .env as SECRET_KEY=
+uv sync
+cp .env.example .env    # Windows: copy .env.example .env
+uv run python -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
-`SECRET_KEY` is required outside Docker (no fallback). Then start PostgreSQL from the repo root (published on 127.0.0.1:5432 only):
+Paste the printed value into `backend/.env` as `SECRET_KEY`. Outside Docker the app will not start without it.
+
+Start PostgreSQL from the repo root. It is only reachable from your own computer, on port 5432.
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
 ```
 
-Set `DATABASE_URL=postgresql+psycopg://larp:larp-dev-password@localhost:5432/larp` in `backend/.env`, then from `backend/`:
+The `DATABASE_URL` in `backend/.env.example` already points at this database. Then, from `backend/`:
 
 ```bash
 uv run alembic upgrade head
@@ -67,38 +81,69 @@ uv run python scripts/seed.py
 uv run uvicorn app.main:app --reload --app-dir src
 ```
 
-`backend/requirements.txt` is a runtime-only export of `uv.lock` (`uv export --no-dev --no-hashes --no-emit-project -o requirements.txt`). Don't edit it by hand: change `pyproject.toml` and run `uv lock`. A plain venv with `pip install -r requirements.txt` (plus `pip install pytest httpx pytest-cov` for tests) also works; use that on Windows machines where Application Control blocks binaries installed from the uv cache.
+If `DATABASE_URL` is not set, the backend falls back to a local SQLite file (`larp.db`). That is only for quick tests.
 
-Frontend: `cd frontend && npm ci && npm run dev`. The backend address (`NEXT_PUBLIC_API_URL`) is set in `frontend/.env.local`; see [`frontend/README.md`](frontend/README.md#setup).
+Frontend:
 
-## Database
+```bash
+cd frontend
+npm ci
+npm run dev
+```
 
-PostgreSQL is the application / demo database. SQLite is used for throwaway test databases (backend unit tests in memory, Playwright e2e on `backend/e2e.db`), and as the settings' fallback (`larp.db`) only when `DATABASE_URL` is not set outside Docker.
+The frontend reads the backend address from `frontend/.env.local`. See the [frontend README](frontend/README.md#setup).
 
-Migrations: `uv run alembic upgrade head`, `uv run alembic current`. Inside Docker: `docker compose exec backend alembic current`.
+Some notes:
 
-Back up before any downgrade: `docker compose exec db pg_dump -U larp larp > backup.sql`. Never downgrade a database that holds real data without a backup.
+- `backend/requirements.txt` is made from `uv.lock`. Don't edit it by hand. Change `pyproject.toml` and run `uv lock` instead.
+- If uv doesn't work on your Windows machine, a normal venv with `pip install -r requirements.txt` also works. For tests, also install pytest, httpx and pytest-cov.
+- Back up the database before a downgrade: `docker compose exec db pg_dump -U larp larp > backup.sql`
 
-## Testing
+## Tests and coverage
 
-Backend (from `backend/`):
+Backend, from `backend/`:
 
-- `uv run pytest`
-- `uv run pytest --cov`: fails below 50% coverage (currently about 98%).
-- PostgreSQL migration test, with the dev database running:
-  `LARP_TEST_POSTGRES_URL=postgresql+psycopg://larp:larp-dev-password@localhost:5432/larp uv run pytest tests/test_migrations.py`
-  It creates and drops its own scratch database and never migrates the database named in the URL.
+```bash
+uv run pytest
+uv run pytest --cov
+```
 
-Frontend (from `frontend/`):
+The coverage run fails below 50%. It is currently about 98%.
 
-- `npm test`
-- `npm run test:coverage`: thresholds are 50% for statements, branches, functions and lines (currently about 89 / 82 / 86 / 91).
-- `npm run test:e2e`: Playwright on isolated ports 3100 / 8100 with its own `backend/e2e.db`; it never touches the dev database.
+To test the migrations on PostgreSQL (with the dev database running):
 
-Integration tests: Playwright (`frontend/e2e/`) exercises the real Next.js frontend against the real FastAPI backend and an isolated test database (`backend/e2e.db`, ports 3100/8100). Run from `frontend/`: `npm run test:e2e` (first time: `npx playwright install`).
+```bash
+LARP_TEST_POSTGRES_URL=postgresql+psycopg://larp:larp-dev-password@localhost:5432/larp uv run pytest tests/test_migrations.py
+```
+
+This test makes and deletes its own scratch database, so your data is safe.
+
+Frontend, from `frontend/`:
+
+```bash
+npm test
+npm run test:coverage
+npx playwright install    # first time only
+npm run test:e2e
+```
+
+Jest needs at least 50% coverage for statements, branches, functions and lines. It is currently about 90, 83, 87 and 91.
+
+The Playwright tests are our integration tests. They run the real frontend against the real backend in five browsers. They use their own ports (3100 and 8100) and their own test database (`backend/e2e.db`), so they never touch your dev data.
 
 ## Security
 
-- `SECRET_KEY` must be at least 32 characters; placeholders such as `change-me` are rejected. There is no default outside Docker.
-- In Docker, if `SECRET_KEY` is empty the entrypoint generates one and persists it in the `backend-secret` volume. A `SECRET_KEY` supplied in `.env` overrides it (and is validated like any other); changing it logs everyone out.
-- Never commit `.env`, database files or backups (`.gitignore` covers them).
+- Login uses JWT tokens.
+- `SECRET_KEY` must be strong. Short keys and placeholders like change-me are rejected. If none is set, Docker generates one.
+- Only admins can add, edit or delete places.
+- Changing your email or password needs your current password.
+- API keys stay on the backend. Only the restricted browser map key reaches the browser, and `.env` is never committed.
+- We store Google data only as allowed: place IDs, our own category and temporary coordinates, not names or addresses.
+
+## Known limitations
+
+- The Google map uses Google's `DEMO_MAP_ID` (needed for the map markers). It is meant for development, so the map has the default Google style.
+- Our browser key only works on https://localhost and http://localhost:3000. On any other address you get the built-in map.
+- Plan my day builds a trip from Google results found in the last 30 minutes. After that, search again.
+- The daily limit on outside API calls is kept in memory, so it resets when the backend restarts.
+- When all five browsers run at once, a Safari Playwright test sometimes fails. It passes when run on its own.
