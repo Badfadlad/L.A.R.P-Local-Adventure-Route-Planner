@@ -29,6 +29,7 @@ for _name in ("GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "ANTHROPIC_AP
 os.environ["EXTERNAL_APIS_ENABLED"] = "true"
 
 import httpx  # noqa: E402
+import httpx2  # noqa: E402  (the Anthropic SDK's HTTP library)
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -40,6 +41,7 @@ from app.core.auth import create_access_token, hash_password
 from app.core.database import Base, get_db
 from app.core.settings import settings
 from app.integrations import usage
+from app.services import recommend as recommend_service
 from app.main import app
 from app.models import User
 
@@ -120,8 +122,10 @@ def _no_external_services(monkeypatch):
     monkeypatch.setattr(settings, "EXTERNAL_APIS_ENABLED", True)
     monkeypatch.setattr(settings, "EXTERNAL_DAILY_CALL_CAP", 500)
     usage.reset()
+    recommend_service.limiter.reset()
     yield
     usage.reset()
+    recommend_service.limiter.reset()
 
 
 def _blocked(*args, **kwargs):
@@ -133,6 +137,8 @@ def _network_guard(monkeypatch):
     """Block real outbound HTTP and non-loopback sockets (httpx.MockTransport still works)."""
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", _blocked)
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", _blocked)
+    monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", _blocked)
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", _blocked)
     real_connect = socket.socket.connect
 
     def guarded_connect(self, address):

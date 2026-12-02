@@ -13,8 +13,12 @@ logger = logging.getLogger("app.integrations")
 
 # httpx logs every request at INFO with the full URL, including the query string
 # (where an API key may be). Keep that out of the logs; we log our own safe line.
-logging.getLogger("httpx").setLevel(logging.WARNING)
-logging.getLogger("httpcore").setLevel(logging.WARNING)
+def quiet_http_loggers() -> None:
+    for name in ("httpx", "httpcore", "httpx2", "httpcore2", "anthropic"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
+quiet_http_loggers()
 
 
 def make_client(provider: str, transport: httpx.BaseTransport | None = None) -> httpx.Client:

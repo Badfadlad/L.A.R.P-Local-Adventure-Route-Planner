@@ -62,6 +62,21 @@ def get_current_user(
     return user
 
 
+oauth2_scheme_optional = OAuth2PasswordBearer(
+    tokenUrl=f"{settings.API_V1_PREFIX}/auth/login", auto_error=False
+)
+
+
+def get_optional_user(
+    token: str | None = Depends(oauth2_scheme_optional),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """No Authorization header means anonymous (None); a bad or expired token is still a 401."""
+    if token is None:
+        return None
+    return get_current_user(token, db)
+
+
 def get_current_admin(user: User = Depends(get_current_user)) -> User:
     """Return the logged-in User if they are an admin, or raise 403.
 
@@ -72,4 +87,4 @@ def get_current_admin(user: User = Depends(get_current_user)) -> User:
     return user
 
 
-__all__ = ["get_db", "get_current_user", "get_current_admin", "oauth2_scheme"]
+__all__ = ["get_db", "get_current_user", "get_current_admin", "get_optional_user", "oauth2_scheme"]

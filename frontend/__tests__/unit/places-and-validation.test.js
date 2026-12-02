@@ -1,7 +1,6 @@
 import {
   chipsToParams,
   formatCost,
-  parsePlanPrompt,
   placeImage,
   placeSubtitle,
   toggleChip,
@@ -33,14 +32,6 @@ describe("places helpers", () => {
     expect(chips).toEqual(["park", "under25"]);
     expect(chipsToParams(chips)).toEqual({ category: "park", max_cost: 25 });
     expect(toggleChip(chips, "park")).toEqual(["under25"]);
-  });
-
-  test("homepage prompt becomes filters and a budget", () => {
-    expect(parsePlanPrompt("A relaxed Saturday under $80 with parks and lunch")).toEqual({
-      chips: ["park"],
-      budget: 80,
-    });
-    expect(parsePlanPrompt("free beach day")).toEqual({ chips: ["beach", "free"], budget: null });
   });
 
   test("placeImage only allows safe URLs", () => {

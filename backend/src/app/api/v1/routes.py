@@ -13,7 +13,7 @@ in /docs automatically.
 
 from fastapi import APIRouter
 
-from app.routes import auth, bookmark, config, place, review, trip, user
+from app.routes import auth, bookmark, config, place, recommend, review, trip, user
 
 api_router = APIRouter()
 
@@ -24,3 +24,4 @@ api_router.include_router(trip.router)      # /trips     (Person 2)
 api_router.include_router(bookmark.router)  # /bookmarks (Person 3)
 api_router.include_router(review.router)    # /reviews   (Person 3)
 api_router.include_router(config.router)    # /config    (public settings)
+api_router.include_router(recommend.router)  # /recommendations (home page)

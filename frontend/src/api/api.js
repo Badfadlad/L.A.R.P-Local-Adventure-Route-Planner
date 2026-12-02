@@ -88,6 +88,10 @@ export const bookmarksApi = {
   remove: (bookmarkId) => api.delete(`/bookmarks/${bookmarkId}`),
 };
 
+export const recommendationsApi = {
+  create: (prompt) => api.post("/recommendations", { prompt }),
+};
+
 export const reviewsApi = {
   mine: () => api.get("/reviews/mine"),
   forPlace: (placeId) => api.get("/reviews", { params: { place_id: placeId } }),

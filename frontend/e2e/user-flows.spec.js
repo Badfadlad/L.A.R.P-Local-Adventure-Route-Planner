@@ -48,11 +48,15 @@ test("pages that need an account ask you to log in", async ({ page }) => {
   }
 });
 
-test("homepage prompt opens Discover with matching filters", async ({ page }) => {
+test("homepage prompt shows recommendations, then opens Discover with matching filters", async ({ page }) => {
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   await page.getByLabel("What kind of day do you want?").fill("Parks and lunch under $60");
   await page.getByRole("button", { name: "Plan my day" }).click();
+  const results = page.getByRole("region", { name: "Recommended for you" });
+  await expect(results.getByRole("heading", { name: "Balboa Park" })).toBeVisible();
+  await expect(results.getByText("Results from our curated San Diego list.")).toBeVisible();
+  await results.getByRole("link", { name: "See more in Discover" }).click();
   await expect(page).toHaveURL(/\/discover\?chips=park&budget=60/);
   await expect(page.getByRole("button", { name: "Parks" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { name: "Balboa Park" })).toBeVisible();

@@ -13,6 +13,7 @@ Anywhere in the app, import the shared instance:
 """
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -28,10 +29,16 @@ _PLACEHOLDER_SECRETS = {
 }
 _MIN_SECRET_LENGTH = 32
 
+# Local runs read the repo-root .env (shared external keys) first, then backend/.env
+# (relative to where the server starts); a later file wins on overlap and real
+# environment variables beat both. In Docker neither file exists, which is fine.
+_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
+_ENV_FILES = (str(_ROOT_ENV), ".env")
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+        env_file=_ENV_FILES, env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
     )
 
     APP_NAME: str = "LARP API"

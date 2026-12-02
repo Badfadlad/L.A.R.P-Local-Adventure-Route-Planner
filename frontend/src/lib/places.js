@@ -108,23 +108,3 @@ export const CATEGORY_TILE = {
   nightlife: "bg-fuchsia-100 text-fuchsia-700",
   other: "bg-muted text-muted-foreground",
 };
-
-/**
- * Turn the homepage text box ("A relaxed Saturday in San Diego under $80,
- * parks and lunch") into Discover filters + a budget.
- */
-export function parsePlanPrompt(text = "") {
-  const lower = text.toLowerCase();
-  let chips = [];
-  // First match wins for the category (the API filters one category at a time).
-  if (/\b(park|parks|garden|hike|outdoor)/.test(lower)) chips = toggleChip(chips, "park");
-  else if (/\b(lunch|dinner|food|eat|brunch|restaurant)/.test(lower)) chips = toggleChip(chips, "food");
-  else if (/\b(coffee|cafe|café)/.test(lower)) chips = toggleChip(chips, "cafe");
-  else if (/\b(beach|ocean|sunset)/.test(lower)) chips = toggleChip(chips, "beach");
-  else if (/\b(zoo|museum|activity|activities|fun)/.test(lower)) chips = toggleChip(chips, "activity");
-  if (/\bfree\b/.test(lower)) chips = toggleChip(chips, "free");
-
-  const money = /\$\s?(\d{1,5})/.exec(text) || /(\d{1,5})\s?(?:dollars|usd)/i.exec(text);
-  const budget = money ? Number(money[1]) : null;
-  return { chips, budget };
-}
