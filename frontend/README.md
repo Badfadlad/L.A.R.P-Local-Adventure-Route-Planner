@@ -21,11 +21,11 @@ You need **Node.js 20+** and the backend running (see [`../backend/README.md`](.
 
 ```bash
 # 1. Start the backend first (in another terminal), from backend/:
-#    uvicorn app.main:app --reload --app-dir src
-#    python scripts/seed.py        # sample San Diego places
+#    uv run uvicorn app.main:app --reload --app-dir src
+#    uv run python scripts/seed.py   # sample San Diego places
 
 # 2. From frontend/:
-npm install
+npm ci
 cp .env.example .env.local      # Windows: copy .env.example .env.local
 npm run dev
 ```
@@ -82,7 +82,7 @@ e2e/             Playwright: real browser + real backend
 src/stories/     Storybook stories with interaction tests
 ```
 
-- **Jest + React Testing Library:** `npm test`. 69 tests.
+- **Jest + React Testing Library:** `npm test`. 122 tests; `npm run test:coverage` enforces 50% thresholds (statements, branches, functions, lines).
 - **Playwright** (end-to-end + UI): `npx playwright install` once, then `npm run test:e2e`. It starts its own isolated backend (port **8100**, throwaway `backend/e2e.db` created from migrations and seeded fresh each run, random `SECRET_KEY`) and frontend (port **3100**, built into `.next-e2e`), so it never touches your dev servers on 8000/3000 or `larp.db`. It needs the backend virtualenv at `backend/.venv`. It runs 12 tests in **5 browsers**: desktop Chrome, Firefox and Safari (WebKit), plus phone-sized Chrome (Pixel 7) and Safari (iPhone 14). Covers:
   - sign up → log out → wrong password → log in
   - home prompt → Discover filters
@@ -104,12 +104,12 @@ docker compose up --build
 
 Open **https://localhost** (your browser warns about the local certificate the first time; that's expected). This starts:
 
-- **PostgreSQL** database (`db`)
-- **FastAPI** backend (`backend`, adds the sample places on start)
-- **Next.js** frontend (`frontend`, production build)
+- **PostgreSQL 18** database (`db`)
+- **FastAPI** backend (`backend`, Python 3.14; runs migrations and adds the sample places on start)
+- **Next.js** frontend (`frontend`, Node 26, production build)
 - **Caddy** (`proxy`): HTTPS for everything, HTTP → HTTPS redirect, HSTS. `/api/*` and `/docs` go to the backend, everything else to the frontend.
 
-Copy `.env.example` to `.env` in the repo root to set your own `POSTGRES_PASSWORD` and a **required** `SECRET_KEY` (generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"`); `docker compose` refuses to start without it. Stop with `docker compose down` (add `-v` to wipe the database).
+No `.env` is needed: the backend generates a `SECRET_KEY` on first start and keeps it in the `backend-secret` volume. Copy `.env.example` to `.env` in the repo root only to set your own `POSTGRES_PASSWORD` or `SECRET_KEY` (at least 32 characters). See the [root README](../README.md) for details. Stop with `docker compose down` (add `-v` to wipe the database).
 
 ### Cyber security
 

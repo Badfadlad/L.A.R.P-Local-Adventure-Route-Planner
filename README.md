@@ -1,20 +1,86 @@
 # Larp
 Project Overview: Our LARP project stands for Local Adventure Route Planner which aims at providing users with an application where they will be able to find interesting local places, make a trip route, calculate expenses, save their routes, favorite locations, as well as provide their feedback via comments.
 
-As for our GitHub repository content right now, it includes our Figma frontend designs and our project milestones along with planned issues and tasks to implement.
+The FastAPI backend lives in [`backend/`](backend/) (data model, project structure: [`backend/README.md`](backend/README.md)). The Next.js + ShadCN UI frontend lives in [`frontend/`](frontend/) (pages, tests, security: [`frontend/README.md`](frontend/README.md)).
 
-## Backend
+## Quick start (Docker only)
 
-The FastAPI backend lives in [`backend/`](backend/). See [`backend/README.md`](backend/README.md) for setup instructions, the data model, and which team member owns which part.
-
-## Frontend
-
-The Next.js + ShadCN UI frontend lives in [`frontend/`](frontend/). See [`frontend/README.md`](frontend/README.md) for setup, pages, tests, and who did which part.
-
-## Run everything with Docker
+Prerequisites: Docker Desktop or Docker Engine with Compose v2, and ports 80 and 443 free.
 
 ```bash
 docker compose up --build
 ```
 
-Then open **https://localhost**. This starts PostgreSQL, the backend, the frontend, and an HTTPS proxy. Details are in [`frontend/README.md`](frontend/README.md#docker-compose--https).
+Then open **https://localhost**. Caddy uses a local certificate, so your browser warns on the first visit: accept / proceed. API docs: https://localhost/docs.
+
+This starts PostgreSQL 18, the FastAPI backend (Python 3.14, uv), the Next.js frontend (Node 26) and the Caddy HTTPS proxy.
+
+On the first run:
+
+- The backend entrypoint generates a `SECRET_KEY` and stores it in the `backend-secret` volume. It is reused on restarts and never printed.
+- Migrations run automatically (empty database to head), then the seed adds the sample San Diego places (9; safe to repeat).
+
+No `.env` is needed. Optionally copy `.env.example` to `.env` to set `POSTGRES_PASSWORD` or `SECRET_KEY`.
+
+Stop with `docker compose down`. To reset completely, `docker compose down -v` **deletes the database**.
+
+`docker-compose.yml` no longer uses the old `db-data` volume (it held PostgreSQL 16 data); the new one is `pg-data`. The old volume is left untouched; remove it manually only if you don't need it.
+
+## Local development
+
+Backend (needs [uv](https://docs.astral.sh/uv/)):
+
+```bash
+cd backend
+uv sync                              # creates .venv, including the dev group
+cp .env.example .env                 # Windows: copy .env.example .env
+uv run python -c "import secrets; print(secrets.token_urlsafe(48))"   # put the output in .env as SECRET_KEY=
+```
+
+`SECRET_KEY` is required outside Docker (no fallback). Then start PostgreSQL from the repo root (published on 127.0.0.1:5432 only):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+```
+
+Set `DATABASE_URL=postgresql+psycopg://larp:larp-dev-password@localhost:5432/larp` in `backend/.env`, then from `backend/`:
+
+```bash
+uv run alembic upgrade head
+uv run python scripts/seed.py
+uv run uvicorn app.main:app --reload --app-dir src
+```
+
+`backend/requirements.txt` is a runtime-only export of `uv.lock` (`uv export --no-dev --no-hashes --no-emit-project -o requirements.txt`). Don't edit it by hand: change `pyproject.toml` and run `uv lock`. A plain venv with `pip install -r requirements.txt` (plus `pip install pytest httpx pytest-cov` for tests) also works; use that on Windows machines where Application Control blocks binaries installed from the uv cache.
+
+Frontend: `cd frontend && npm ci && npm run dev`. The backend address (`NEXT_PUBLIC_API_URL`) is set in `frontend/.env.local`; see [`frontend/README.md`](frontend/README.md#setup).
+
+## Database
+
+PostgreSQL is the application / demo database. SQLite is used only for throwaway test databases (backend unit tests in memory, Playwright e2e on `backend/e2e.db`).
+
+Migrations: `uv run alembic upgrade head`, `uv run alembic current`. Inside Docker: `docker compose exec backend alembic current`.
+
+Back up before any downgrade: `docker compose exec db pg_dump -U larp larp > backup.sql`. Never downgrade a database that holds real data without a backup.
+
+## Testing
+
+Backend (from `backend/`):
+
+- `uv run pytest`
+- `uv run pytest --cov`: fails below 50% coverage (currently about 98%).
+- PostgreSQL migration test, with the dev database running:
+  `LARP_TEST_POSTGRES_URL=postgresql+psycopg://larp:larp-dev-password@localhost:5432/larp uv run pytest tests/test_migrations.py`
+  It creates and drops its own scratch database and never migrates the database named in the URL.
+
+Frontend (from `frontend/`):
+
+- `npm test`
+- `npm run test:coverage`: thresholds are 50% for statements, branches, functions and lines (currently about 80 / 74 / 79 / 82).
+- `npm run test:e2e`: Playwright on isolated ports 3100 / 8100 with its own `backend/e2e.db`; it never touches the dev database.
+
+## Security
+
+- `SECRET_KEY` must be at least 32 characters; placeholders such as `change-me` are rejected. There is no default outside Docker.
+- In Docker, if `SECRET_KEY` is empty the entrypoint generates one and persists it in the `backend-secret` volume. A `SECRET_KEY` supplied in `.env` overrides it (and is validated like any other); changing it logs everyone out.
+- Never commit `.env`, database files or backups (`.gitignore` covers them).

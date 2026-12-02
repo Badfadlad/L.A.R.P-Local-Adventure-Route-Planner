@@ -8,36 +8,28 @@ FastAPI + SQLAlchemy + Pydantic backend for L.A.R.P: discover places, build trip
 
 ## Setup
 
-Requires **Python 3.10+**.
+Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.14 as pinned in `.python-version`). For Docker, PostgreSQL and the test commands see the [root README](../README.md); this section is the short local version.
 
 ```bash
 # 1. Clone the repo and go into the backend folder
 git clone https://github.com/Badfadlad/L.A.R.P-Local-Adventure-Route-Planner.git
 cd L.A.R.P-Local-Adventure-Route-Planner/backend
 
-# 2. Create and activate a virtual environment
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-# (Windows: if activate is blocked, run once:
-#  Set-ExecutionPolicy -Scope CurrentUser RemoteSigned)
+# 2. Install dependencies (creates .venv, includes the dev group)
+uv sync
 
-# 3. Install dependencies
-pip install -r requirements.txt
-
-# 4. Create your local config, then edit .env and set SECRET_KEY (required).
+# 3. Create your local config, then edit .env and set SECRET_KEY (required).
 cp .env.example .env               # Windows: copy .env.example .env
-python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste the output as SECRET_KEY=...
+uv run python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste the output as SECRET_KEY=...
 
-# 5. Create the database tables (needs a valid SECRET_KEY in .env)
-alembic upgrade head
+# 4. Create the database tables (needs a valid SECRET_KEY in .env)
+uv run alembic upgrade head
 
-# 6. (Optional) add sample San Diego places
-python scripts/seed.py
+# 5. (Optional) add sample San Diego places
+uv run python scripts/seed.py
 
-# 7. Run the server
-uvicorn app.main:app --reload --app-dir src
-# (Windows: if "uvicorn is not recognized", use
-#  python -m uvicorn app.main:app --reload --app-dir src)
+# 6. Run the server
+uv run uvicorn app.main:app --reload --app-dir src
 ```
 
 All commands are run from inside the `backend/` folder.
@@ -46,7 +38,7 @@ Open **http://127.0.0.1:8000/docs** for the interactive API docs (Swagger UI).
 
 `SECRET_KEY` is required: the app (and every `alembic` command, because it reads the same settings) refuses to start without one that is at least 32 characters and not a placeholder such as `change-me`.
 
-The database is a local SQLite file (`larp.db`). Its tables are created and updated by **Alembic migrations** (`alembic upgrade head`), not on startup; the app refuses to start if the database is not up to date. `larp.db` is gitignored.
+The application database is PostgreSQL (Docker, the demo, and local development via `docker-compose.dev.yml`; set `DATABASE_URL`, see the root README). If `DATABASE_URL` is not set, the settings fall back to a local SQLite file (`larp.db`), which is only meant for quick throwaway runs. Its tables are created and updated by **Alembic migrations** (`alembic upgrade head`), not on startup; the app refuses to start if the database is not up to date. `larp.db` is gitignored.
 
 ### Existing database created before Alembic
 
@@ -65,8 +57,8 @@ With Docker: `docker compose run --rm backend alembic stamp 0001_baseline`, then
 Only admins can create, edit or delete places (anyone can read them). There is no sign-up path to admin; promote an existing user from the command line:
 
 ```bash
-python scripts/make_admin.py <username>             # grant
-python scripts/make_admin.py <username> --revoke    # remove
+uv run python scripts/make_admin.py <username>             # grant
+uv run python scripts/make_admin.py <username> --revoke    # remove
 ```
 
 The script prints which database it is using. Admin rights are checked against the database on every request, so a revoke takes effect immediately.
@@ -74,7 +66,7 @@ The script prints which database it is using. Admin rights are checked against t
 ### Run the tests
 
 ```bash
-pytest
+uv run pytest            # add --cov for the coverage check (fails below 50%)
 ```
 
 ---
@@ -83,7 +75,7 @@ pytest
 
 ```
 backend/
-├── pyproject.toml / requirements.txt   dependencies
+├── pyproject.toml, uv.lock             dependencies (requirements.txt is generated from uv.lock)
 ├── .env.example                        config template (copy to .env)
 ├── alembic.ini, migrations/            database migrations (Alembic)
 ├── scripts/                            seed.py, migrate.py, make_admin.py
