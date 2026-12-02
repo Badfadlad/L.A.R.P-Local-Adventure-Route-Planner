@@ -30,18 +30,9 @@ async function stubGoogleMaps(page) {
 const cspViolations = (page) => page.evaluate(() => window.__cspViolations);
 
 test("a map page reached by client-side navigation may load Google Maps", async ({ page, request }) => {
-  const user = uniqueUser("csp");
-  const token = await signUpWithApi(page, request, user);
-  const headers = { Authorization: `Bearer ${token}` };
-  const places = await (await request.get(`${API}/places`)).json();
-  const balboa = places.find((p) => p.name === "Balboa Park");
-  const trip = await (
-    await request.post(`${API}/trips`, { headers, data: { name: "CSP trip", stops: [{ place_id: balboa.id }] } })
-  ).json();
-  await page.addInitScript((id) => localStorage.setItem("activeTripId", String(id)), trip.id);
   const maps = await stubGoogleMaps(page);
 
-  // Home -> place details, by clicking a result
+  // Home -> place details, by clicking a result (logged out: logged in, the prompt plans a trip instead)
   await page.goto("/");
   await page.waitForLoadState("networkidle");
   await page.getByLabel("What kind of day do you want?").fill("Parks and lunch under $60");
@@ -53,7 +44,16 @@ test("a map page reached by client-side navigation may load Google Maps", async 
   await expect.poll(() => maps.scriptRequests).toBeGreaterThan(0);
   expect(await cspViolations(page)).toEqual([]);
 
-  // Home -> Plan a Trip, by clicking the header link (a fresh document so the loader starts over)
+  // Log in with a trip, then Home -> Plan a Trip, by clicking the header link (a fresh document so the loader starts over)
+  const user = uniqueUser("csp");
+  const token = await signUpWithApi(page, request, user);
+  const headers = { Authorization: `Bearer ${token}` };
+  const places = await (await request.get(`${API}/places`)).json();
+  const balboa = places.find((p) => p.name === "Balboa Park");
+  const trip = await (
+    await request.post(`${API}/trips`, { headers, data: { name: "CSP trip", stops: [{ place_id: balboa.id }] } })
+  ).json();
+  await page.addInitScript((id) => localStorage.setItem("activeTripId", String(id)), trip.id);
   maps.scriptRequests = 0;
   await page.goto("/");
   await page.waitForLoadState("networkidle");
