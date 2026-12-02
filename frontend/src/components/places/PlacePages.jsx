@@ -113,6 +113,8 @@ export function LocalPlacePage({ id }) {
     costIsEstimate: place.cost_is_estimate,
     description: place.description,
     mapsUrl: place.maps_url,
+    latitude: place.latitude,
+    longitude: place.longitude,
     place,
   };
 
@@ -177,6 +179,9 @@ export function GooglePlacePage({ placeId }) {
     website: details.website_uri,
     mapsUrl: details.maps_url,
     photo: details.photo,
+    latitude: details.latitude,
+    longitude: details.longitude,
+    googlePlaceId: details.google_place_id,
   };
 
   return <PlaceDetails view={view} loading={loading} error={error} {...actions} />;

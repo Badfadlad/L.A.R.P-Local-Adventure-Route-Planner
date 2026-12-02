@@ -92,6 +92,11 @@ export const bookmarksApi = {
   remove: (bookmarkId) => api.delete(`/bookmarks/${bookmarkId}`),
 };
 
+export const configApi = {
+  // Public settings: only the Google Maps browser key (public by design, referrer-restricted).
+  public: () => api.get("/config/public"),
+};
+
 export const recommendationsApi = {
   create: (prompt) => api.post("/recommendations", { prompt }),
 };

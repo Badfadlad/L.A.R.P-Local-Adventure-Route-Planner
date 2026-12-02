@@ -408,6 +408,7 @@ describe("RouteBuilder with a saved Google place", () => {
     serve(makeTrip([coffee, googleStopPlace]));
     render(<RouteBuilder />);
     await screen.findByLabelText("Stop 2: Museum of Art");
-    expect(screen.getByRole("img", { name: /map with 1 place in route order/i })).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: /map with 1 place in route order/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Museum of Art in Google Maps" })).toHaveAttribute("href", "https://maps.google.com/?cid=1");
   });
 });

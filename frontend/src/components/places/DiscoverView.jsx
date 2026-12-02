@@ -13,7 +13,7 @@ import { ALREADY_IN_TRIP, addPlaceToActiveTrip, getActiveTripId } from "@/lib/ac
 import { FILTER_CHIPS, chipsToParams, placeName, toggleChip } from "@/lib/places";
 import { sanitizeSearch } from "@/lib/validation";
 import FilterChips from "./FilterChips";
-import MapPreview from "./MapPreview";
+import MapPanel from "@/components/maps/MapPanel";
 import PlaceCard from "./PlaceCard";
 
 const VALID_CHIPS = new Set(FILTER_CHIPS.map((c) => c.id));
@@ -185,7 +185,7 @@ export default function DiscoverView() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
         {/* Map: a strip on top on mobile, a sticky panel on the right on desktop */}
         <div className="h-44 sm:h-64 lg:sticky lg:top-24 lg:order-2 lg:h-[32rem]">
-          <MapPreview places={places} highlightId={hoverId} />
+          <MapPanel places={places} mode="places" highlightId={hoverId} />
         </div>
 
         <section aria-labelledby="results-title" className="flex flex-col gap-3 lg:order-1">

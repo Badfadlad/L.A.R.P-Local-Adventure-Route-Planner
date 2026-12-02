@@ -49,6 +49,9 @@ class GooglePlaceDetails(BaseModel):
     estimated_cost: float = 0.0
     cost_is_estimate: bool = True
     local_place_id: int | None = None
+    # Live, transient coordinates (from the details response); never stored.
+    latitude: float | None = None
+    longitude: float | None = None
     address: str | None = None
     primary_type_display: str | None = None
     rating: float | None = None

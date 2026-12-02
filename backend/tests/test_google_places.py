@@ -772,3 +772,29 @@ def test_a_saved_place_page_load_makes_only_the_details_and_photo_calls(google, 
     # The default (the Profile page) still shows the live name.
     assert client.get("/api/v1/bookmarks", headers=auth_headers).json()[0]["place"]["display_name"] == "Museum of Art"
     assert len(google.calls("enrich")) == 1
+
+
+def test_details_carry_live_coordinates_that_are_never_stored(google, client, auth_headers, db):
+    google.on("details", DETAILS)
+    body = client.get(f"/api/v1/places/google/{PID}", headers=auth_headers).json()
+    assert (body["latitude"], body["longitude"]) == (32.73, -117.15)
+    assert db.query(Place).count() == 0  # nothing was saved by looking
+
+
+@pytest.mark.parametrize(
+    "location", [None, {}, "x", {"latitude": 123, "longitude": -117.1}, {"latitude": 32.7, "longitude": 900}, {"latitude": "32.7", "longitude": "-117.1"}]
+)
+def test_missing_or_invalid_details_coordinates_are_null(google, client, auth_headers, location):
+    data = {**DETAILS}
+    if location is None:
+        data.pop("location")
+    else:
+        data["location"] = location
+    google.on("details", data)
+    body = client.get(f"/api/v1/places/google/{PID}", headers=auth_headers).json()
+    assert body["available"] is True and body["latitude"] is None and body["longitude"] is None  # both or neither
+
+
+def test_unavailable_details_have_no_coordinates(client, auth_headers):
+    body = client.get(f"/api/v1/places/google/{PID}", headers=auth_headers).json()
+    assert body["available"] is False and body["latitude"] is None and body["longitude"] is None

@@ -8,7 +8,7 @@ import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import MapPreview from "@/components/places/MapPreview";
+import MapPanel from "@/components/maps/MapPanel";
 import { getErrorMessage, tripsApi } from "@/api/api";
 import { placeName } from "@/lib/places";
 import { getActiveTripId, setActiveTripId } from "@/lib/activeTrip";
@@ -322,7 +322,7 @@ export default function RouteBuilder() {
           <CardContent className="space-y-4">
             <TravelModeTabs value={mode} onChange={onMode} disabled={saving || readOnly} />
             <div className="h-64 sm:h-80 lg:h-[26rem]">
-              <MapPreview places={places} route />
+              <MapPanel places={places} mode="route" />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="flex items-center gap-1.5 font-semibold text-brand">

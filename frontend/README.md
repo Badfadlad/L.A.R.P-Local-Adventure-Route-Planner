@@ -59,7 +59,7 @@ Open **http://localhost:3000**.
 | Profile | `/profile` | Profile header + Edit Profile, saved trips, tabs for trips / bookmarks / reviews, **Review Your Visit** for places from completed trips. |
 | Log in / Sign up | `/login`, `/register` | Part 2 |
 
-Distances and travel times are estimated from each place's latitude/longitude (no map API key needed). See `src/lib/route.js`.
+Distances and travel times are estimated by the backend from each place's latitude/longitude (see `backend/src/app/integrations/routes_estimate.py`); there are no road routes or lines on the map. The maps themselves are optional: with a Google Maps browser key in the repo-root `.env` (`GOOGLE_MAPS_BROWSER_KEY`, restricted by HTTP referrer) the Route Builder, Discover and place pages use Google Maps; without one, or if it fails to load, they show the built-in map. See `src/lib/googleMaps.js`.
 
 ---
 

@@ -142,6 +142,14 @@ def get_details(db: Session, place_id: str) -> GooglePlaceDetails:
     hours = (data.get("regularOpeningHours") or {}).get("weekdayDescriptions")
     website = data.get("websiteUri")
     rating, count = data.get("rating"), data.get("userRatingCount")
+    location = data.get("location") if isinstance(data.get("location"), dict) else {}
+    lat, lng = location.get("latitude"), location.get("longitude")
+    # Both or neither: half a coordinate is no use.
+    coordinates_ok = (
+        all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (lat, lng))
+        and -90 <= lat <= 90
+        and -180 <= lng <= 180
+    )
     return GooglePlaceDetails(
         google_place_id=place_id,
         available=True,
@@ -150,6 +158,8 @@ def get_details(db: Session, place_id: str) -> GooglePlaceDetails:
         category=category,
         estimated_cost=CATEGORY_COST[category],
         local_place_id=local.id if local else None,
+        latitude=lat if coordinates_ok else None,
+        longitude=lng if coordinates_ok else None,
         address=data.get("formattedAddress") if isinstance(data.get("formattedAddress"), str) else None,
         primary_type_display=type_display.get("text") if isinstance(type_display, dict) else None,
         rating=float(rating) if isinstance(rating, (int, float)) else None,

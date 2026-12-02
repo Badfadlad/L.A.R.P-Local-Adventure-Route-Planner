@@ -4,6 +4,7 @@ import { Bookmark, BookmarkCheck, Check, ExternalLink, Globe, MapPin, Plus, Star
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatCost } from "@/lib/places";
+import MapPanel from "@/components/maps/MapPanel";
 import GoogleAttribution from "./GoogleAttribution";
 import PlaceImage from "./PlaceImage";
 
@@ -85,6 +86,26 @@ export default function PlaceDetails({ view, loading, error, status, busy, added
       )}
 
       {view.description && <p>{view.description}</p>}
+
+      {/* A small map when we have coordinates. If it can't load, the details and actions still work. */}
+      {view.latitude != null && view.longitude != null && (
+        <div className="h-56 empty:hidden sm:h-64">
+          <MapPanel
+            mode="single"
+            ariaLabel={`Map showing ${view.name}`}
+            places={[
+              {
+                id: view.place?.id ?? view.googlePlaceId ?? "this-place",
+                display_name: view.name,
+                latitude: view.latitude,
+                longitude: view.longitude,
+                source: view.google ? "google" : "local",
+                maps_url: view.mapsUrl,
+              },
+            ]}
+          />
+        </div>
+      )}
 
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         {view.rating != null && (
