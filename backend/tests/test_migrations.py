@@ -7,6 +7,8 @@
 """Alembic migration tests. Every test uses its own SQLite file under tmp_path."""
 
 import importlib.util
+import os
+import secrets
 from pathlib import Path
 
 import pytest
@@ -14,9 +16,11 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.engine import make_url
 
 import app.models  # noqa: F401
 from app.core.database import Base
+from app.models.enums import PlaceCategory, TransportMode, TripStatus
 from app.core.migrations import (
     alembic_config,
     check_database_is_current,
@@ -159,3 +163,80 @@ def test_migrate_script_refuses_pre_alembic_database(url, engine, capsys):
     assert _load_migrate_script().migrate(url) == 1
     assert "alembic stamp 0001_baseline" in capsys.readouterr().out
     assert "alembic_version" not in inspect(engine).get_table_names()
+
+
+# --- PostgreSQL -----------------------------------------------------------------
+# Runs only when LARP_TEST_POSTGRES_URL points at a PostgreSQL *server*
+# (e.g. postgresql+psycopg://larp:pw@db:5432/larp). The database named in that URL
+# is never migrated: a scratch database is created, used, and dropped.
+
+POSTGRES_URL = os.environ.get("LARP_TEST_POSTGRES_URL")
+
+
+@pytest.fixture()
+def pg_url():
+    base = make_url(POSTGRES_URL)
+    name = f"larp_migtest_{secrets.token_hex(6)}"
+    admin = create_engine(base, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    try:
+        yield base.set(database=name).render_as_string(hide_password=False)
+    finally:
+        with admin.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        admin.dispose()
+
+
+def _pg_enum_labels(conn):
+    rows = conn.execute(text(
+        "SELECT t.typname, e.enumlabel FROM pg_type t JOIN pg_enum e ON e.enumtypid = t.oid "
+        "ORDER BY t.typname, e.enumsortorder"
+    )).all()
+    result = {}
+    for typname, label in rows:
+        result.setdefault(typname, []).append(label)
+    return result
+
+
+@pytest.mark.skipif(not POSTGRES_URL, reason="LARP_TEST_POSTGRES_URL is not set")
+def test_postgres_migrations_upgrade_downgrade_upgrade(pg_url):
+    config = alembic_config(pg_url)
+    engine = create_engine(pg_url)
+    try:
+        command.upgrade(config, "head")
+        assert current_revision(engine) == head_revision()
+
+        with engine.connect() as conn:
+            diffs = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True}), Base.metadata)
+            assert diffs == []
+
+            labels = _pg_enum_labels(conn)
+            assert labels["placecategory"] == [m.value for m in PlaceCategory]
+            assert labels["transportmode"] == [m.value for m in TransportMode]
+            assert labels["tripstatus"] == [m.value for m in TripStatus]
+
+            nullable, default = conn.execute(text(
+                "SELECT is_nullable, column_default FROM information_schema.columns "
+                "WHERE table_name = 'users' AND column_name = 'is_admin'"
+            )).one()
+            assert nullable == "NO"
+            assert default is not None and "false" in default.lower()
+
+        with engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO users (id, username, email, hashed_password, created_at) "
+                "VALUES (1, 'u1', 'u1@example.com', 'x', now())"
+            ))
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT is_admin FROM users WHERE id = 1")).scalar() is False
+
+        command.downgrade(config, "base")
+        with engine.connect() as conn:
+            assert _pg_enum_labels(conn) == {}
+        assert set(inspect(engine).get_table_names()) <= {"alembic_version"}
+
+        command.upgrade(config, "head")
+        assert current_revision(engine) == head_revision()
+    finally:
+        engine.dispose()
