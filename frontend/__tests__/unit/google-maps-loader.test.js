@@ -12,7 +12,8 @@ jest.mock("@/api/api", () => ({ configApi: { public: jest.fn() } }));
 const KEY = "browser-key-for-tests";
 const libs = {
   core: { LatLngBounds: class {} },
-  maps: { Map: class {}, InfoWindow: class {} },
+  maps: { Map: class {}, InfoWindow: class {}, Polyline: class {} },
+  geometry: { encoding: { decodePath: () => [] } },
   marker: { AdvancedMarkerElement: class {}, PinElement: class {} },
 };
 
@@ -47,7 +48,8 @@ test("the browser key is fetched once and the bootstrap runs once, however many 
   const added = fakeGoogleScript();
   const [first, second] = await Promise.all([loadGoogleMaps(), loadGoogleMaps()]);
   const later = await loadGoogleMaps(); // e.g. after navigating to another page
-  expect(first).toEqual({ core: libs.core, maps: libs.maps, marker: libs.marker });
+  expect(first).toEqual({ core: libs.core, maps: libs.maps, marker: libs.marker, geometry: libs.geometry });
+  expect(requested).toHaveLength(4); // each library once, however many maps load
   expect(second).toBe(first);
   expect(later).toBe(first);
   expect(configApi.public).toHaveBeenCalledTimes(1);
@@ -134,11 +136,12 @@ test("getMapsConfig caches the public config", async () => {
   expect(configApi.public).toHaveBeenCalledTimes(1);
 });
 
-test("the core, maps and marker libraries are all requested (LatLngBounds lives in core)", async () => {
+test("the core, maps, marker and geometry libraries are all requested (LatLngBounds lives in core)", async () => {
   configApi.public.mockResolvedValue({ data: { maps_browser_key: KEY } });
   fakeGoogleScript();
   const loaded = await loadGoogleMaps();
-  expect([...requested].sort()).toEqual(["core", "maps", "marker"]);
+  expect([...requested].sort()).toEqual(["core", "geometry", "maps", "marker"]);
+  expect(loaded.geometry.encoding.decodePath).toBeDefined();
   expect(loaded.core.LatLngBounds).toBeDefined();
   expect(loaded.maps.LatLngBounds).toBeUndefined();
 });

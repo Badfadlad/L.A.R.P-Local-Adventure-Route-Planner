@@ -131,6 +131,7 @@ def test_route_endpoint_shape_and_storage(db, user, auth_headers, client, three)
     leg = body["legs"][0]
     assert set(leg) == {
         "from_stop_id", "to_stop_id", "mode", "miles", "minutes", "cost", "missing_coordinates", "source",
+        "encoded_polyline", "fallback_reason",
     }
     assert (leg["from_stop_id"], leg["to_stop_id"]) == (trip.stops[0].id, trip.stops[1].id)
     assert leg["mode"] == "driving" and leg["source"] == "estimate"
@@ -460,7 +461,8 @@ def test_trip_detail_has_display_legs_but_summary_does_not(db, user, auth_header
     trip = make_trip(db, user, three, mode="driving")
     detail = client.get(f"/api/v1/trips/{trip.id}", headers=auth_headers).json()
     route = client.post(f"/api/v1/trips/{trip.id}/route", headers=auth_headers).json()
-    assert detail["legs"] == route["legs"]
+    strip = lambda legs: [{k: v for k, v in leg.items() if k != "fallback_reason"} for leg in legs]
+    assert strip(detail["legs"]) == strip(route["legs"])  # the POST only adds why a leg is an estimate
     assert db_cost(db, trip) == route["transport_cost"]  # the POST stored it; the GET alone never did
     listed = client.get("/api/v1/trips", headers=auth_headers).json()[0]
     assert "legs" not in listed

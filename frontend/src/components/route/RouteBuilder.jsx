@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import MapPanel from "@/components/maps/MapPanel";
+import LegSource from "./LegSource";
 import { getErrorMessage, tripsApi } from "@/api/api";
 import { placeName } from "@/lib/places";
 import { getActiveTripId, setActiveTripId } from "@/lib/activeTrip";
@@ -45,6 +46,7 @@ export default function RouteBuilder() {
   const [dialog, setDialog] = useState(null); // "details" | "save" | null
   const [dragIndex, setDragIndex] = useState(null);
   const [route, setRoute] = useState(null); // the backend's estimate: legs, totals, budget numbers
+  const [routing, setRouting] = useState(false); // "Show real routes" is running
 
   /** Ask the backend to estimate the route (it also stores the transport cost). */
   const fetchRoute = useCallback(async (id) => {
@@ -110,8 +112,39 @@ export default function RouteBuilder() {
   );
   const readOnly = trip?.status === "completed";
 
+  /** Drop the Google lines (and their "real route" label) while keeping the numbers on screen. */
+  function clearRouteLines() {
+    setRoute((current) =>
+      current
+        ? {
+            ...current,
+            route_source: "estimate",
+            route_label: undefined,
+            transit_note: null,
+            legs: current.legs.map((leg) => (leg.source === "google" ? { ...leg, source: "estimate", encoded_polyline: null } : leg)),
+          }
+        : current
+    );
+  }
+
+  /** "Show real routes": ask Google (through our backend) for the real route of every leg. */
+  async function showRealRoutes() {
+    setRouting(true);
+    setError("");
+    try {
+      const { data } = await tripsApi.computeRoute(trip.id);
+      setRoute(data);
+      setStatus(data.route_label ?? "Route updated.");
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not get real routes right now. Your estimate is unchanged."));
+    } finally {
+      setRouting(false);
+    }
+  }
+
   /** Run an API change, then reload the trip. Shows errors in one place. */
   async function mutate(action, successText) {
+    clearRouteLines(); // the old lines no longer match the stops or the travel mode
     setSaving(true);
     setError("");
     try {
@@ -274,6 +307,7 @@ export default function RouteBuilder() {
                     {i > 0 && schedule[i].legBefore && (
                       <p className="my-1 ml-2.5 border-l-2 border-dashed border-border pl-5 text-xs text-muted-foreground">
                         {formatDuration(schedule[i].legBefore.minutes)} · {schedule[i].legBefore.miles} mi
+                        <LegSource leg={schedule[i].legBefore} />
                       </p>
                     )}
                     <StopCard
@@ -322,7 +356,7 @@ export default function RouteBuilder() {
           <CardContent className="space-y-4">
             <TravelModeTabs value={mode} onChange={onMode} disabled={saving || readOnly} />
             <div className="h-64 sm:h-80 lg:h-[26rem]">
-              <MapPanel places={places} mode="route" />
+              <MapPanel places={places} mode="route" routeLegs={route?.legs} />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="flex items-center gap-1.5 font-semibold text-brand">
@@ -332,6 +366,17 @@ export default function RouteBuilder() {
               <span className="font-semibold">{totals.miles} miles</span>
               {finish != null && <span className="text-muted-foreground">Finish around {formatClock(finish)}</span>}
             </div>
+            {route?.route_label && (
+              <p className="text-xs text-muted-foreground">
+                {route.route_label}
+                {route.transit_note ? ` · ${route.transit_note}` : ""}
+              </p>
+            )}
+            {!readOnly && stops.length >= 2 && (
+              <Button variant="outline" className="w-full" onClick={showRealRoutes} disabled={routing || saving}>
+                {routing ? "Getting real routes..." : "Show real routes"}
+              </Button>
+            )}
           </CardContent>
         </Card>
 

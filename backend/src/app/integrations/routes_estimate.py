@@ -36,7 +36,9 @@ class Leg:
     minutes: int
     cost: float
     missing_coordinates: bool = False
-    source: str = "estimate"
+    source: str = "estimate"  # "estimate" (ours) or "google" (a real route)
+    encoded_polyline: str | None = None  # Google legs only; shown, never stored
+    fallback_reason: str | None = None  # why an estimate was used instead of Google
 
 
 def haversine_miles(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -52,7 +54,10 @@ def _round_half_up(value: float, digits: int = 0) -> float:
     return int(value * factor + 0.5) / factor
 
 
-def _leg_cost(mode: str, miles: float) -> float:
+def fare_for(mode: str, miles: float) -> float:
+    """Our fare model for one leg of `miles` (shared by estimated and Google legs; never a Google fare)."""
+    if miles <= 0:
+        return 0.0  # same spot: no fuel, no parking, no fare
     if mode == "driving":
         return round(miles * FUEL_PER_MILE + PARKING, 2)
     if mode == "transit":
@@ -70,7 +75,7 @@ def estimate_leg(a: Point, b: Point, mode: str) -> Leg:
     minutes = max(1, int(_round_half_up(miles / MODE_SPEED_MPH[mode] * 60)))
     if mode == "transit":
         minutes += TRANSIT_WAIT_MIN
-    return Leg(a.key, b.key, mode, miles, minutes, _leg_cost(mode, miles))
+    return Leg(a.key, b.key, mode, miles, minutes, fare_for(mode, miles))
 
 
 def transport_cost(legs: Sequence[Leg], mode: str) -> float:

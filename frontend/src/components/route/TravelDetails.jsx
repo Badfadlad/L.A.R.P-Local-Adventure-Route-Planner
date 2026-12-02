@@ -1,4 +1,5 @@
 import PlaceTitle from "@/components/places/PlaceTitle";
+import LegSource from "./LegSource";
 import { ArrowRight, Clock } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCost } from "@/lib/places";
@@ -38,6 +39,7 @@ export default function TravelDetails({ stops, schedule, mode, modeLabel, onMode
                     </p>
                     <p className="text-sm text-muted-foreground">
                       {modeLabel} {formatDuration(leg.minutes)} · {leg.miles} mi
+                      <LegSource leg={leg} />
                     </p>
                   </div>
                   <div className="flex items-center gap-4 text-sm md:justify-end">

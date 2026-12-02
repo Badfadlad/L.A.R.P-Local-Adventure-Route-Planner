@@ -65,6 +65,8 @@ class RouteLeg(BaseModel):
     cost: float
     missing_coordinates: bool = False
     source: str = "estimate"
+    encoded_polyline: str | None = None  # Google legs only; shown for this response, never stored
+    fallback_reason: str | None = None  # why this leg is an estimate
 
 
 class RouteRead(BaseModel):
@@ -77,8 +79,11 @@ class RouteRead(BaseModel):
     stops_total: float
     estimated_total: float
     remaining_budget: float | None = None
-    source: str = "estimate"
-    estimated: bool = True
+    source: str = "estimate"  # same as route_source
+    estimated: bool = True  # the cost is always our own fare model
+    route_source: str = "estimate"  # "google" | "mixed" | "estimate"
+    route_label: str = "Estimated"
+    transit_note: str | None = None
 
 
 # ---------------------------------------------------------------- Trips

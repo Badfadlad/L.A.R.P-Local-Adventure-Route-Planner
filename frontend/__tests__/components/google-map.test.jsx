@@ -8,7 +8,7 @@ jest.mock("@/lib/googleMaps", () => ({ loadGoogleMaps: jest.fn(), onMapsFailure:
 
 /** A tiny stand-in for google.maps that records what the app asks of it. */
 function fakeLibs() {
-  const created = { maps: [], infos: [], markers: [], pins: [], bounds: [] };
+  const created = { maps: [], infos: [], markers: [], pins: [], bounds: [], lines: [], decodePath: null };
   class Map {
     constructor(element, options) {
       this.element = element;
@@ -36,6 +36,18 @@ function fakeLibs() {
       this.points.push(point);
     }
   }
+  class Polyline {
+    constructor(options) {
+      this.options = options;
+      this.setMap = jest.fn();
+      created.lines.push(this);
+    }
+  }
+  // "encoded" strings decode to two points each: enough to prove the geometry library is used.
+  const decodePath = jest.fn((encoded) => {
+    if (encoded === "BAD") throw new Error("bad polyline");
+    return [{ lat: 32.7, lng: -117.1, from: encoded }, { lat: 32.8, lng: -117.2, from: encoded }];
+  });
   class PinElement {
     constructor(options) {
       this.options = options;
@@ -55,7 +67,16 @@ function fakeLibs() {
     }
   }
   // Like the real dynamic import: LatLngBounds is in core, not in maps.
-  return { libs: { core: { LatLngBounds }, maps: { Map, InfoWindow }, marker: { PinElement, AdvancedMarkerElement } }, created };
+  created.decodePath = decodePath;
+  return {
+    libs: {
+      core: { LatLngBounds },
+      maps: { Map, InfoWindow, Polyline },
+      marker: { PinElement, AdvancedMarkerElement },
+      geometry: { encoding: { decodePath } },
+    },
+    created,
+  };
 }
 
 let failureListener;

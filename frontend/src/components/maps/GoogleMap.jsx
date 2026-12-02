@@ -8,6 +8,8 @@ import { SAN_DIEGO, isValidLatLng } from "@/lib/mapMarkers";
 const MAP_ID = "DEMO_MAP_ID"; // advanced markers need a map id
 const FIT_PADDING = 48;
 const HIGHLIGHT = "#7c3aed";
+const LINE_COLOR = "#2563eb";
+const NO_LEGS = []; // a stable default, so an omitted prop never looks like a change
 
 /** An error's message with any URL removed (URLs can carry a key); never the stack or the object. */
 function safeMessage(error) {
@@ -17,6 +19,22 @@ function safeMessage(error) {
 /** Say why the built-in map is being used (the message only: never a URL or a key). */
 function warnFallback(error) {
   console.warn("Map fallback:", safeMessage(error));
+}
+
+/** Decoded paths for the legs Google routed; [] if the geometry library is missing or a line is bad. */
+function decodeRouteLegs(routeLegs, libs) {
+  if (!libs?.geometry?.encoding?.decodePath) return [];
+  const paths = [];
+  for (const leg of routeLegs ?? []) {
+    if (leg?.source !== "google" || typeof leg.encoded_polyline !== "string" || !leg.encoded_polyline) continue;
+    try {
+      const path = libs.geometry.encoding.decodePath(leg.encoded_polyline);
+      if (path?.length) paths.push(path);
+    } catch (error) {
+      console.warn("Map route line skipped:", safeMessage(error));
+    }
+  }
+  return paths;
 }
 
 /** A numbered pin (current PinElement API), or null if this Maps version rejects it: the default pin is used. */
@@ -48,12 +66,13 @@ function isHidden(element) {
  * Google's own controls and attribution are left alone. If anything throws, `onError` is
  * called so the page can fall back to the built-in map.
  */
-export default function GoogleMap({ markers = [], mode = "places", highlightId = null, className, ariaLabel, onError }) {
+export default function GoogleMap({ markers = [], routeLegs = NO_LEGS, mode = "places", highlightId = null, className, ariaLabel, onError }) {
   const boxRef = useRef(null);
   const mapRef = useRef(null);
   const infoRef = useRef(null);
   const pinsRef = useRef(new Map()); // marker id -> { marker, pin }
   const pendingFit = useRef(false);
+  const linesRef = useRef([]); // the route lines currently on the map
   const observerRef = useRef(null);
   const [libs, setLibs] = useState(null);
   const errorRef = useRef(onError);
@@ -62,6 +81,9 @@ export default function GoogleMap({ markers = [], mode = "places", highlightId =
   });
 
   const valid = useMemo(() => markers.filter((m) => m && isValidLatLng(m.lat, m.lng)), [markers]);
+
+  // Real Google route lines only: legs that are estimates never get a line.
+  const paths = useMemo(() => decodeRouteLegs(routeLegs, libs), [routeLegs, libs]);
 
   // The libraries (the loader is shared, so this does not load anything twice).
   useEffect(() => {
@@ -118,15 +140,17 @@ export default function GoogleMap({ markers = [], mode = "places", highlightId =
       pendingFit.current = true; // fit once it is shown (Google cannot measure a hidden box)
       return;
     }
-    if (valid.length === 0) {
+    const lineCount = paths.reduce((sum, path) => sum + path.length, 0);
+    if (valid.length === 0 && lineCount === 0) {
       map.setCenter(SAN_DIEGO);
       map.setZoom(11);
-    } else if (valid.length === 1) {
+    } else if (valid.length === 1 && lineCount === 0) {
       map.setCenter({ lat: valid[0].lat, lng: valid[0].lng });
       map.setZoom(15);
     } else {
       const bounds = new libs.core.LatLngBounds();
       for (const m of valid) bounds.extend({ lat: m.lat, lng: m.lng });
+      for (const path of paths) for (const point of path) bounds.extend(point);
       map.fitBounds(bounds, FIT_PADDING);
     }
   }
@@ -172,7 +196,28 @@ export default function GoogleMap({ markers = [], mode = "places", highlightId =
       errorRef.current?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `fit` reads `valid`, which is in the list
-  }, [libs, valid]);
+  }, [libs, valid, paths]);
+
+  // The route lines: replace the old ones whenever the legs change, and remove them on unmount.
+  useEffect(() => {
+    const lines = linesRef.current;
+    for (const line of lines) line.setMap(null);
+    lines.length = 0;
+    if (!libs || !mapRef.current) return;
+    for (const path of paths) {
+      try {
+        lines.push(
+          new libs.maps.Polyline({ path, map: mapRef.current, strokeColor: LINE_COLOR, strokeOpacity: 0.9, strokeWeight: 4 })
+        );
+      } catch (error) {
+        console.warn("Map route line skipped:", safeMessage(error));
+      }
+    }
+    return () => {
+      for (const line of lines) line.setMap(null);
+      lines.length = 0;
+    };
+  }, [libs, paths, valid]);
 
   // Highlight the hovered place without rebuilding the pins.
   useEffect(() => {

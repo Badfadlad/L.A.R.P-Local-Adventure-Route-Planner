@@ -100,20 +100,22 @@ async function load() {
   window.gm_authFailure = () => fail("auth_error");
   installBootstrap({ key, v: MAPS_VERSION });
   try {
-    // core: LatLngBounds, LatLng. maps: Map, InfoWindow. marker: AdvancedMarkerElement, PinElement.
-    const [core, maps, marker] = await Promise.all([
+    // core: LatLngBounds. maps: Map, InfoWindow, Polyline. marker: AdvancedMarkerElement, PinElement.
+    // geometry: encoding.decodePath (for Google route lines).
+    const [core, maps, marker, geometry] = await Promise.all([
       window.google.maps.importLibrary("core"),
       window.google.maps.importLibrary("maps"),
       window.google.maps.importLibrary("marker"),
+      window.google.maps.importLibrary("geometry"),
     ]);
     if (failureStatus) throw new MapsUnavailableError(failureStatus);
-    return { core, maps, marker };
+    return { core, maps, marker, geometry };
   } catch (error) {
     throw error instanceof MapsUnavailableError ? error : new MapsUnavailableError("load_error");
   }
 }
 
-/** Resolves to { core, maps, marker } (the imported libraries), or rejects with a MapsUnavailableError. */
+/** Resolves to { core, maps, marker, geometry } (the imported libraries), or rejects with a MapsUnavailableError. */
 export function loadGoogleMaps() {
   if (typeof window === "undefined") return Promise.reject(new MapsUnavailableError("load_error"));
   if (failureStatus) return Promise.reject(new MapsUnavailableError(failureStatus));

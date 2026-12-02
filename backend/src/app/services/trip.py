@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.models import Trip, TripStatus, TripStop
 from app.repository import trip as trip_repo
+from app.services import routing
+from app.integrations.routes_estimate import Point, transport_cost
 from app.schemas.trip import (
     RouteLeg, RouteRead, TripCreate, TripStopCreate, TripStopReorder, TripStopUpdate, TripUpdate,
 )
@@ -143,11 +145,16 @@ def compute_route(db: Session, trip_id: int, user_id: int) -> RouteRead:
     is ever written, and a stored cost is returned unchanged.
     """
     trip = _owned_trip(db, trip_id, user_id)
-    legs, transport = trip.compute_legs()
-    if trip.status != TripStatus.COMPLETED:
-        trip.transport_cost = transport
+    mode = trip.transport_mode.value
+    points = [Point(s.id, s.place.latitude, s.place.longitude) for s in trip.stops]
+    if trip.status == TripStatus.COMPLETED:
+        routed = routing.estimated_legs(points, mode)  # history: no provider calls, nothing written
+    else:
+        routed = routing.route_legs(points, mode)
+        trip.transport_cost = transport_cost(routed.legs, mode)  # only our own number is stored
         trip_repo.save(db)
         trip = _owned_trip(db, trip_id, user_id)
+    legs = routed.legs
     return RouteRead(
         legs=[RouteLeg(**vars(leg)) for leg in legs],
         total_miles=round(sum(leg.miles for leg in legs), 1),
@@ -156,4 +163,8 @@ def compute_route(db: Session, trip_id: int, user_id: int) -> RouteRead:
         stops_total=trip.stops_total,
         estimated_total=trip.estimated_total,
         remaining_budget=trip.remaining_budget,
+        source=routed.route_source,
+        route_source=routed.route_source,
+        route_label=routed.route_label,
+        transit_note=routed.transit_note,
     )
