@@ -5,6 +5,8 @@ Only the Google place id, our category, temporary coordinates and our own defaul
 """
 
 import logging
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
@@ -87,6 +89,7 @@ def search_for_intent(
                     seen.add(place.google_place_id)
                     merged.append((score, place, reasons))
         cursor += 1
+    remember_results([place for _, place, _ in merged])
     if merged:
         return merged, None
     return [], reason_for(first_error) if first_error else "empty"
@@ -188,19 +191,69 @@ def _apply_location(place: Place, info: dict, now: datetime) -> None:
     place.provider_refreshed_at = now
 
 
-def materialize(db: Session, place_id: str) -> tuple[Place, bool]:
-    """(row, created). Saves only the id, our category, coordinates and our defaults."""
+# Search results we may reuse when the user saves one of them a moment later, so saving
+# needs no extra Google call. Only what we are allowed to store anyway: coordinates, the
+# primary type (for our category) and the business status. Never names or other content.
+RECENT_TTL_SECONDS = 30 * 60
+RECENT_MAX = 1000
+_recent: dict[str, tuple[float, dict]] = {}
+_recent_lock = threading.Lock()
+
+
+def remember_results(places) -> None:
+    now = time.monotonic()
+    with _recent_lock:
+        for p in places:
+            if p.latitude is None or p.longitude is None:
+                continue
+            _recent[p.google_place_id] = (now, {
+                "location": {"latitude": p.latitude, "longitude": p.longitude},
+                "primaryType": p.primary_type,
+                "businessStatus": p.business_status,
+            })
+        if len(_recent) > RECENT_MAX:  # drop the oldest
+            for key, _ in sorted(_recent.items(), key=lambda kv: kv[1][0])[: len(_recent) - RECENT_MAX]:
+                _recent.pop(key, None)
+
+
+def recent_info(place_id: str) -> dict | None:
+    with _recent_lock:
+        entry = _recent.get(place_id)
+        if entry is None:
+            return None
+        if time.monotonic() - entry[0] > RECENT_TTL_SECONDS:
+            _recent.pop(place_id, None)
+            return None
+        return entry[1]
+
+
+def forget_recent() -> None:
+    """For tests."""
+    with _recent_lock:
+        _recent.clear()
+
+
+def _materialize_info(place_id: str) -> dict:
+    return recent_info(place_id) or run_within(
+        lambda: make_provider().materialize_info(place_id), Deadline(DETAILS_DEADLINE_SECONDS)
+    )
+
+
+def materialize(db: Session, place_id: str, *, commit: bool = True) -> tuple[Place, bool]:
+    """(row, created). Saves only the id, our category, coordinates and our defaults.
+    With commit=False the row is only flushed, so the caller's transaction decides."""
+    save = db.commit if commit else db.flush
     now = datetime.now(timezone.utc)
     existing = _local_row(db, place_id)
     if existing is not None:
         refreshed = _aware(existing.provider_refreshed_at)
         if google_maps_available() and (refreshed is None or now - refreshed > COORDINATE_MAX_AGE):
             try:
-                info = run_within(lambda: make_provider().materialize_info(place_id), Deadline(DETAILS_DEADLINE_SECONDS))
-                _apply_location(existing, info, now)
-                db.commit()
+                _apply_location(existing, _materialize_info(place_id), now)
+                save()
             except Exception as error:  # noqa: BLE001 - stale coordinates are fine
-                db.rollback()
+                if commit:
+                    db.rollback()
                 logger.warning("google refresh failed (%s)", reason_for(error))
         return existing, False
 
@@ -208,7 +261,7 @@ def materialize(db: Session, place_id: str) -> tuple[Place, bool]:
     if not google_maps_available():
         raise failure
     try:
-        info = run_within(lambda: make_provider().materialize_info(place_id), Deadline(DETAILS_DEADLINE_SECONDS))
+        info = _materialize_info(place_id)
     except Exception as error:  # noqa: BLE001
         logger.warning("google materialize failed (%s)", reason_for(error))
         raise failure from None
@@ -226,6 +279,9 @@ def materialize(db: Session, place_id: str) -> tuple[Place, bool]:
     )
     _apply_location(place, info, now)
     db.add(place)
+    if not commit:
+        db.flush()
+        return place, True
     try:
         db.commit()
     except IntegrityError:  # two requests saved the same place at once

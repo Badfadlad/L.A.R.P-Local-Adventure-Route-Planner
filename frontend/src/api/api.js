@@ -83,6 +83,8 @@ export const tripsApi = {
   updateStop: (tripId, stopId, stop) => api.patch(`/trips/${tripId}/stops/${stopId}`, stop),
   removeStop: (tripId, stopId) => api.delete(`/trips/${tripId}/stops/${stopId}`),
   reorderStops: (tripId, stopIds) => api.put(`/trips/${tripId}/stops/order`, { stop_ids: stopIds }),
+  // Plan my day: a trip from a home-page prompt and the results it already returned (no new search).
+  plan: (body) => api.post("/trips/plan", body),
 };
 
 export const bookmarksApi = {

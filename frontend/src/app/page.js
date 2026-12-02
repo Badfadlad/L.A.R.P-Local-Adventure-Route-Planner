@@ -14,6 +14,9 @@ import TripList from "@/components/TripList";
 import Recommendations from "@/components/home/Recommendations";
 import { getErrorMessage, recommendationsApi } from "@/api/api";
 import { setPendingBudget } from "@/lib/activeTrip";
+import { planTrip } from "@/lib/planMyDay";
+import { useAuth } from "@/context/AuthContext";
+import { useRouter } from "next/navigation";
 import { sanitizeText } from "@/lib/validation";
 
 const QUICK_PICKS = [
@@ -27,11 +30,28 @@ export default function Home() {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [planning, setPlanning] = useState(false);
+  const [planError, setPlanError] = useState("");
+  const { isAuthenticated } = useAuth();
+  const router = useRouter();
   const resultsRef = useRef(null);
 
   useEffect(() => {
     if (result || error) resultsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   }, [result, error]);
+
+  /** Logged in: build the trip from these results (no new search) and open it in the Route Builder. */
+  async function planAndOpen(text, data) {
+    setPlanning(true);
+    try {
+      const trip = await planTrip(text, data);
+      router.push(`/plan?trip=${trip.id}`);
+    } catch (err) {
+      // Nothing was saved; the results stay on the page.
+      setPlanError(getErrorMessage(err, "We couldn't plan your day right now. Pick places below, or try again."));
+      setPlanning(false);
+    }
+  }
 
   async function planMyDay(e) {
     e.preventDefault();
@@ -39,17 +59,21 @@ export default function Home() {
     if (!clean) return;
     setLoading(true);
     setError("");
+    setPlanError("");
+    let toPlan = null;
     try {
       const { data } = await recommendationsApi.create(clean);
       setResult(data);
       // The budget you typed becomes the default for the next trip you start.
       setPendingBudget(data.intent?.budget_total > 0 ? data.intent.budget_total : null);
+      if (isAuthenticated && data.results.length > 0) toPlan = data;
     } catch (err) {
       setResult(null);
       setError(getErrorMessage(err, "We couldn't get recommendations right now. Please try again."));
     } finally {
       setLoading(false);
     }
+    if (toPlan) await planAndOpen(clean, toPlan);
   }
 
   return (
@@ -92,7 +116,7 @@ export default function Home() {
             className="mt-3 min-h-24 resize-none border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
           <div className="mt-2 flex justify-end">
-            <Button type="submit" size="lg" disabled={loading} className="h-11 rounded-full px-6 text-base">
+            <Button type="submit" size="lg" disabled={loading || planning} className="h-11 rounded-full px-6 text-base">
               <Sparkles aria-hidden="true" />
               Plan my day
             </Button>
@@ -119,7 +143,7 @@ export default function Home() {
       </section>
 
       <div ref={resultsRef}>
-        <Recommendations result={result} loading={loading} error={error} />
+        <Recommendations result={result} loading={loading} error={error} planning={planning} planError={planError} />
       </div>
 
       <section className="mx-auto flex w-full max-w-5xl flex-col items-center gap-10 px-4 py-14 sm:px-6">
