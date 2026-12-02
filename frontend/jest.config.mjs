@@ -11,7 +11,8 @@ const config = {
     "^@/(.*)$": "<rootDir>/src/$1",
   },
   testMatch: ["<rootDir>/__tests__/**/*.test.{js,jsx}"],
-  collectCoverageFrom: ["src/**/*.{js,jsx}", "!src/**/*.stories.{js,jsx}", "!src/app/layout.js"],
+  collectCoverageFrom: ["src/**/*.{js,jsx}", "!src/**/*.stories.{js,jsx}", "!src/stories/**", "!src/app/layout.js"],
+  coverageThreshold: { global: { statements: 50, branches: 50, functions: 50, lines: 50 } },
 };
 
 export default async function jestConfig() {

@@ -38,3 +38,11 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+source = ["src/app"]
+
+[tool.coverage.report]
+fail_under = 50
+show_missing = true
+skip_covered = true
