@@ -2,12 +2,14 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import RouteBuilder from "@/components/route/RouteBuilder";
 import { tripsApi } from "@/api/api";
+import { getMapsConfig } from "@/lib/googleMaps";
 import { balboa, coffee, prado } from "@/stories/fixtures";
 
 jest.mock("@/api/api", () => ({
   tripsApi: { get: jest.fn(), update: jest.fn(), reorderStops: jest.fn(), removeStop: jest.fn(), computeRoute: jest.fn() },
   getErrorMessage: (e, f) => e?.message ?? f ?? "Something went wrong",
 }));
+jest.mock("@/lib/googleMaps", () => ({ getMapsConfig: jest.fn() }));
 // The map itself is tested elsewhere; here we only look at which lines it is asked to draw.
 jest.mock("@/components/maps/MapPanel", () => ({
   __esModule: true,
@@ -79,6 +81,7 @@ const drawn = () => JSON.parse(screen.getByTestId("map").dataset.legs);
 beforeEach(() => {
   jest.resetAllMocks();
   localStorage.clear();
+  getMapsConfig.mockResolvedValue({ maps_browser_key: "test-browser-key" });
 });
 
 test("loading shows markers only: no real routes until they are asked for", async () => {
@@ -181,4 +184,24 @@ test("removing a stop redraws from the new response", async () => {
   tripsApi.computeRoute.mockResolvedValue({ data: route({ legs: [leg({ source: "google", encoded_polyline: "second" })] }) });
   await userEvent.click(screen.getByRole("button", { name: "Remove Balboa Park" }));
   await waitFor(() => expect(drawn().map((l) => l.encoded_polyline)).toEqual(["second"]));
+});
+
+test("no Show real routes button without a Maps key (no key, or external APIs switched off)", async () => {
+  getMapsConfig.mockResolvedValue({ maps_browser_key: null });
+  tripsApi.get.mockResolvedValue({ data: makeTrip([coffee, balboa]) });
+  render(<RouteBuilder />);
+  await screen.findByLabelText("Stop 1: Better Buzz Coffee");
+  await waitFor(() => expect(getMapsConfig).toHaveBeenCalled());
+  expect(screen.queryByRole("button", { name: "Show real routes" })).not.toBeInTheDocument();
+});
+
+test("an estimate-only answer says real routes are unavailable", async () => {
+  tripsApi.get.mockResolvedValue({ data: makeTrip([coffee, balboa]) });
+  tripsApi.computeRoute.mockResolvedValue({
+    data: route({ legs: [leg({ fallback_reason: "server" })], route_source: "estimate", route_label: "Estimated" }),
+  });
+  render(<RouteBuilder />);
+  await userEvent.click(await screen.findByRole("button", { name: "Show real routes" }));
+  expect(await screen.findByText("Real routes unavailable — showing estimates", VISIBLE)).toBeInTheDocument();
+  expect(screen.queryByText("Estimated", VISIBLE)).not.toBeInTheDocument();
 });

@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import MapPanel from "@/components/maps/MapPanel";
 import LegSource from "./LegSource";
 import { getErrorMessage, tripsApi } from "@/api/api";
+import { getMapsConfig } from "@/lib/googleMaps";
 import { placeName } from "@/lib/places";
 import { getActiveTripId, setActiveTripId } from "@/lib/activeTrip";
 import { formatTripDate } from "@/lib/dates";
@@ -33,6 +34,8 @@ import TravelModeTabs from "./TravelModeTabs";
 import TripDetailsDialog from "./TripDetailsDialog";
 import TripSummaryCard from "./TripSummaryCard";
 
+const REAL_ROUTES_UNAVAILABLE = "Real routes unavailable — showing estimates";
+
 export default function RouteBuilder() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -47,12 +50,26 @@ export default function RouteBuilder() {
   const [dragIndex, setDragIndex] = useState(null);
   const [route, setRoute] = useState(null); // the backend's estimate: legs, totals, budget numbers
   const [routing, setRouting] = useState(false); // "Show real routes" is running
+  // "Show real routes" only makes sense with a Maps key (none when there is no key or external APIs are off).
+  const [realRoutesAvailable, setRealRoutesAvailable] = useState(false);
+  const [realRoutesFailed, setRealRoutesFailed] = useState(false); // the last request came back estimated only
+
+  useEffect(() => {
+    let cancelled = false;
+    getMapsConfig()
+      .then((config) => !cancelled && setRealRoutesAvailable(Boolean(config?.maps_browser_key)))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   /** Ask the backend to estimate the route (it also stores the transport cost). */
   const fetchRoute = useCallback(async (id) => {
     try {
       const { data } = await tripsApi.computeRoute(id);
       setRoute(data);
+      setRealRoutesFailed(false);
     } catch (err) {
       setRoute(null);
       setError(getErrorMessage(err, "Could not estimate the route."));
@@ -134,7 +151,9 @@ export default function RouteBuilder() {
     try {
       const { data } = await tripsApi.computeRoute(trip.id);
       setRoute(data);
-      setStatus(data.route_label ?? "Route updated.");
+      const failed = data.route_source === "estimate";
+      setRealRoutesFailed(failed);
+      setStatus(failed ? REAL_ROUTES_UNAVAILABLE : (data.route_label ?? "Route updated."));
     } catch (err) {
       setError(getErrorMessage(err, "Could not get real routes right now. Your estimate is unchanged."));
     } finally {
@@ -366,13 +385,17 @@ export default function RouteBuilder() {
               <span className="font-semibold">{totals.miles} miles</span>
               {finish != null && <span className="text-muted-foreground">Finish around {formatClock(finish)}</span>}
             </div>
-            {route?.route_label && (
-              <p className="text-xs text-muted-foreground">
-                {route.route_label}
-                {route.transit_note ? ` · ${route.transit_note}` : ""}
-              </p>
+            {realRoutesFailed ? (
+              <p className="text-xs text-muted-foreground">{REAL_ROUTES_UNAVAILABLE}</p>
+            ) : (
+              route?.route_label && (
+                <p className="text-xs text-muted-foreground">
+                  {route.route_label}
+                  {route.transit_note ? ` · ${route.transit_note}` : ""}
+                </p>
+              )
             )}
-            {!readOnly && stops.length >= 2 && (
+            {!readOnly && realRoutesAvailable && stops.length >= 2 && (
               <Button variant="outline" className="w-full" onClick={showRealRoutes} disabled={routing || saving}>
                 {routing ? "Getting real routes..." : "Show real routes"}
               </Button>
