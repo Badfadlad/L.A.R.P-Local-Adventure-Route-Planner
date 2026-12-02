@@ -17,7 +17,7 @@ Next.js (React) + ShadCN UI frontend for L.A.R.P. Find places around San Diego, 
 
 ## Setup
 
-You need **Node.js 20+** and the backend running (see [`../backend/README.md`](../backend/README.md)).
+You need **Node.js 26** and the backend running (see [`../backend/README.md`](../backend/README.md)).
 
 ```bash
 # 1. Start the backend first (in another terminal), from backend/:
@@ -59,7 +59,7 @@ Open **http://localhost:3000**.
 | Profile | `/profile` | Profile header + Edit Profile, saved trips, tabs for trips / bookmarks / reviews, **Review Your Visit** for places from completed trips. |
 | Log in / Sign up | `/login`, `/register` | Part 2 |
 
-Distances and travel times are estimated by the backend from each place's latitude/longitude (see `backend/src/app/integrations/routes_estimate.py`); there are no road routes or lines on the map. The maps themselves are optional: with a Google Maps browser key in the repo-root `.env` (`GOOGLE_MAPS_BROWSER_KEY`, restricted by HTTP referrer) the Route Builder, Discover and place pages use Google Maps; without one, or if it fails to load, they show the built-in map. See `src/lib/googleMaps.js`.
+Distances and travel times are estimated by the backend from each place's latitude/longitude (see `backend/src/app/integrations/routes_estimate.py`). With the Google Maps keys, **Show real routes** in the Route Builder asks Google Routes for each leg and draws the real lines on the map (any leg Google can't route keeps our estimate); without them the button is hidden. Costs always come from our own fare model. The maps themselves are optional: with a Google Maps browser key in the repo-root `.env` (`GOOGLE_MAPS_BROWSER_KEY`, restricted by HTTP referrer) the Route Builder, Discover and place pages use Google Maps; without one, or if it fails to load, they show the built-in map. See `src/lib/googleMaps.js`.
 
 ---
 
@@ -82,12 +82,13 @@ e2e/             Playwright: real browser + real backend
 src/stories/     Storybook stories with interaction tests
 ```
 
-- **Jest + React Testing Library:** `npm test`. 122 tests; `npm run test:coverage` enforces 50% thresholds (statements, branches, functions, lines).
-- **Playwright** (end-to-end + UI): `npx playwright install` once, then `npm run test:e2e`. It starts its own isolated backend (port **8100**, throwaway `backend/e2e.db` created from migrations and seeded fresh each run, random `SECRET_KEY`) and frontend (port **3100**, built into `.next-e2e`), so it never touches your dev servers on 8000/3000 or `larp.db`. It needs the backend virtualenv at `backend/.venv`. It runs 12 tests in **5 browsers**: desktop Chrome, Firefox and Safari (WebKit), plus phone-sized Chrome (Pixel 7) and Safari (iPhone 14). Covers:
+- **Jest + React Testing Library:** `npm test`. 279 tests; `npm run test:coverage` enforces 50% thresholds (statements, branches, functions, lines).
+- **Playwright** (end-to-end + UI): `npx playwright install` once, then `npm run test:e2e`. It starts its own isolated backend (port **8100**, throwaway `backend/e2e.db` created from migrations and seeded fresh each run, random `SECRET_KEY`) and frontend (port **3100**, built into `.next-e2e`), so it never touches your dev servers on 8000/3000 or `larp.db`. It needs the backend virtualenv at `backend/.venv`. It runs 13 tests in **5 browsers**: desktop Chrome, Firefox and Safari (WebKit), plus phone-sized Chrome (Pixel 7) and Safari (iPhone 14). Covers:
   - sign up → log out → wrong password → log in
   - home prompt → Discover filters
   - Discover → add stops → reorder → travel mode → save → complete → review → bookmarks
   - edit profile, login-required pages
+  - Google Maps still loads on a map page reached by a click inside the app (Google stubbed; no CSP violation)
   - no sideways scrolling on any page, phone vs desktop navigation, map position, skip link, labels/alt text, security headers
   - Run one browser: `npx playwright test --project=desktop-chrome`. Report: `npx playwright show-report`.
 - **Storybook:** `npm run storybook`. Stories for place cards, review form, trip cards, budget, maps, filters, with **interaction tests** (`play` functions) and the **accessibility addon** (a11y tab).

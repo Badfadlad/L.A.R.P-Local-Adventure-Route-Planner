@@ -4,7 +4,7 @@
 #
 # Then open https://localhost (accept the local certificate warning once).
 # Services: PostgreSQL database, FastAPI backend, Next.js frontend, and Caddy
-# serving everything over HTTPS. See README.md ("Run everything with Docker").
+# serving everything over HTTPS. See README.md ("Quick start (Docker only)").
 
 services:
   db:

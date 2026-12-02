@@ -22,7 +22,9 @@ uv sync
 cp .env.example .env               # Windows: copy .env.example .env
 uv run python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste the output as SECRET_KEY=...
 
-# 4. Create the database tables (needs a valid SECRET_KEY in .env)
+# 4. Start PostgreSQL (run this from the repo root):
+#      docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+#    then create the database tables (needs a valid SECRET_KEY in .env)
 uv run alembic upgrade head
 
 # 5. (Optional) add sample San Diego places
@@ -147,28 +149,3 @@ User 1───* Trip 1───* TripStop *───1 Place
 | Travel history | trips where `status = completed` |
 | Itinerary overview | `TripRead` (stops in order, cost, budget, rating) |
 
----
-
-## Who's doing what
-
-| Part | Owner | Files |
-|---|---|---|
-| 1 – Project setup | Anay | `pyproject.toml`, `requirements.txt`, `core/settings.py`, `core/database.py`, `main.py`, `api/v1/routes.py` ✅ |
-| 2 – Models & schemas | Anay | `models/*`, `schemas/*` ✅ |
-| 3 & 4 – Places / Trips | Arjay | `repository/`, `services/`, `routes/` → `place.py`, `trip.py` ✅ |
-| 3 & 4 – Users / Bookmarks / Reviews | Person 3 | `repository/`, `services/`, `routes/` → `user.py`, `bookmark.py`, `review.py` |
-| 5 & 6 – Auth, middleware, tests | Person 4 | `core/auth.py`, `core/dependencies.py` (`get_current_user`), `routes/auth.py`, `main.py` (CORS + logging), `tests/` (Person 1 already added model/schema tests; add CRUD + endpoint tests) |
-
-Every file starts with an **OWNER / PART / STATUS** header saying who works on it and whether it's done. Search the project for `OWNER:  Person 2` (etc.) to find your files.
-
-Every TODO file already has a docstring with suggested endpoints, and each router is already wired into `api/v1/routes.py`, so new endpoints show up in `/docs` automatically.
-
-### Notes for teammates
-
-- **Pydantic v2.** Use `model_config = ConfigDict(from_attributes=True)` (replaces `orm_mode`), `.model_dump()` (replaces `.dict()`), and `Schema.model_validate(orm_obj)`.
-- **Creating from a schema:** `Place(**place_in.model_dump())`.
-  **Updating:** `for k, v in update_in.model_dump(exclude_unset=True).items(): setattr(obj, k, v)`.
-- **Passwords:** `UserCreate` has `password`, and the `User` model has `hashed_password`. Hash it before saving (Person 4's `core/auth.py`) and never return it.
-- **Trip stops:** `trip.stops` always comes back sorted by `position`. When reordering, set `position = 1..n` in the new order.
-- **Not found:** raise `HTTPException(status_code=404, detail="Place not found")` in the service layer.
-- **Test DB:** `tests/conftest.py` has a `db` fixture (fresh in-memory SQLite per test).

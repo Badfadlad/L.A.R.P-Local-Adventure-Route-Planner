@@ -20,7 +20,23 @@ On the first run:
 - The backend entrypoint generates a `SECRET_KEY` and stores it in the `backend-secret` volume. It is reused on restarts and never printed.
 - Migrations run automatically (empty database to head), then the seed adds the sample San Diego places (9; safe to repeat).
 
-No `.env` is needed. Optionally copy `.env.example` to `.env` to set `POSTGRES_PASSWORD` or `SECRET_KEY`.
+No `.env` is needed. Optionally copy `.env.example` to `.env` to set `POSTGRES_PASSWORD`, `SECRET_KEY` or the API keys below.
+
+### API keys (optional)
+
+The app works fully without any keys: Home shows our curated picks, maps fall back to the built-in map, routes and budgets use our own estimates, and the "Show real routes" button is hidden. To turn the live features on, put the keys in the **repo-root `.env`** (next to `docker-compose.yml`; never commit it), then `docker compose up -d` again:
+
+| Variable | Used for |
+|---|---|
+| `GOOGLE_MAPS_SERVER_KEY` | Backend only, never sent to the browser: Google Places results on Home, place details and photos, and **Show real routes** (Google Routes). |
+| `GOOGLE_MAPS_BROWSER_KEY` | The interactive Google map on Discover, place pages and the Route Builder. It is public by design; restrict it by HTTP referrer in Google Cloud. |
+| `ANTHROPIC_API_KEY` | Understanding the Home prompt for logged-in users (falls back to our rules-based parser). |
+
+`EXTERNAL_APIS_ENABLED=false` turns every external call off (and hides the browser key) even when keys are set.
+
+The browser key's referrer restriction only allows **https://localhost** (Docker) and **http://localhost:3000** (local `npm run dev`); any other address shows the built-in map.
+
+Known limitation: the Google map uses Google's `DEMO_MAP_ID` (required for advanced markers, see `frontend/src/components/maps/GoogleMap.jsx`). It is meant for development, so the map has Google's default style and no custom Map ID settings.
 
 Stop with `docker compose down`. To reset completely, `docker compose down -v` **deletes the database**.
 
@@ -57,7 +73,7 @@ Frontend: `cd frontend && npm ci && npm run dev`. The backend address (`NEXT_PUB
 
 ## Database
 
-PostgreSQL is the application / demo database. SQLite is used only for throwaway test databases (backend unit tests in memory, Playwright e2e on `backend/e2e.db`).
+PostgreSQL is the application / demo database. SQLite is used for throwaway test databases (backend unit tests in memory, Playwright e2e on `backend/e2e.db`), and as the settings' fallback (`larp.db`) only when `DATABASE_URL` is not set outside Docker.
 
 Migrations: `uv run alembic upgrade head`, `uv run alembic current`. Inside Docker: `docker compose exec backend alembic current`.
 
@@ -76,7 +92,7 @@ Backend (from `backend/`):
 Frontend (from `frontend/`):
 
 - `npm test`
-- `npm run test:coverage`: thresholds are 50% for statements, branches, functions and lines (currently about 80 / 74 / 79 / 82).
+- `npm run test:coverage`: thresholds are 50% for statements, branches, functions and lines (currently about 89 / 82 / 86 / 91).
 - `npm run test:e2e`: Playwright on isolated ports 3100 / 8100 with its own `backend/e2e.db`; it never touches the dev database.
 
 Integration tests: Playwright (`frontend/e2e/`) exercises the real Next.js frontend against the real FastAPI backend and an isolated test database (`backend/e2e.db`, ports 3100/8100). Run from `frontend/`: `npm run test:e2e` (first time: `npx playwright install`).
