@@ -28,10 +28,12 @@ def call_with_fallback(
     provider: str,
     available: bool,
     deadline: Deadline | None = None,
+    count_call: bool = True,
 ) -> ProviderResult[T]:
     """Run `primary` if the provider is usable and under the daily cap.
 
     Otherwise, or if it fails, run `fallback`. Exceptions from `fallback` propagate.
+    `count_call=False` skips the daily-cap count for providers that count each HTTP request themselves.
     With a `deadline`, `primary` gets at most min(EXTERNAL_TIMEOUT_SECONDS, time left);
     running out of time falls back with the reason "deadline".
     """
@@ -41,7 +43,7 @@ def call_with_fallback(
 
     if not available:
         return use_fallback("missing_key" if settings.EXTERNAL_APIS_ENABLED else "disabled")
-    if not usage.try_acquire():
+    if count_call and not usage.try_acquire():
         return use_fallback("quota")
     try:
         if deadline is None:

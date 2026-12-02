@@ -37,7 +37,7 @@ def test_settings_defaults(monkeypatch):
     assert s.ANTHROPIC_API_KEY is None
     assert s.LLM_MODEL == "claude-haiku-5-5"
     assert s.EXTERNAL_TIMEOUT_SECONDS == 10.0
-    assert s.EXTERNAL_DAILY_CALL_CAP == 500
+    assert s.EXTERNAL_DAILY_CALL_CAP == 3000
     assert s.EXTERNAL_APIS_ENABLED is True
 
 
@@ -331,3 +331,30 @@ def test_real_sockets_are_blocked():
 def test_mock_transport_still_works():
     with httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"a": 1}))) as c:
         assert c.get("https://example.invalid/").json() == {"a": 1}
+
+
+# --- console logging of provider calls ------------------------------------------------
+
+
+def test_one_metadata_line_per_provider_call_without_the_query_string(caplog):
+    caplog.set_level(logging.INFO)
+    secret_url = f"{URL}?key={SECRET}&q=private+words"
+    request_json(
+        client_for(lambda request: httpx.Response(200, json={"ok": True})),
+        "POST", secret_url, provider="google", headers={"X-Goog-Api-Key": SECRET}, json={"textQuery": "private words"},
+    )
+    lines = [r.getMessage() for r in caplog.records if r.name == "app.integrations"]
+    assert len(lines) == 1
+    line = lines[0]
+    assert line.startswith("google POST maps.example.test/v1/things -> 200 (")
+    assert "?" not in line and "key=" not in line and SECRET not in line and "private" not in line
+
+
+def test_provider_loggers_print_to_the_console_once_and_do_not_double_print():
+    from app.core.logging_setup import console_logger
+
+    for name in ("app.integrations", "app.recommendations", "app.google"):
+        logger = console_logger(name)
+        console_logger(name)  # importing again must not add a second handler
+        assert len([h for h in logger.handlers if type(h) is logging.StreamHandler]) == 1
+        assert logger.level == logging.INFO

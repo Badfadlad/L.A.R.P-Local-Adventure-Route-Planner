@@ -371,3 +371,43 @@ describe("RouteBuilder with a completed trip", () => {
     expect(localStorage.getItem("activeTripId")).toBeNull();
   });
 });
+
+describe("RouteBuilder with a saved Google place", () => {
+  const googleStopPlace = {
+    id: 42,
+    name: null,
+    display_name: "Museum of Art",
+    source: "google",
+    attribution: "Google Maps",
+    maps_url: "https://maps.google.com/?cid=1",
+    category: "museum",
+    estimated_cost: 20,
+    latitude: 32.73,
+    longitude: -117.15,
+  };
+
+  test("stops show the live name, a link to Google Maps and the credit; actions use that name", async () => {
+    serve(makeTrip([coffee, googleStopPlace]));
+    tripsApi.removeStop.mockResolvedValue({});
+    render(<RouteBuilder />);
+    const card = await screen.findByLabelText("Stop 2: Museum of Art");
+    expect(within(card).getByRole("link", { name: "Museum of Art" })).toHaveAttribute("href", "https://maps.google.com/?cid=1");
+    expect(within(card).getByLabelText("Google Maps")).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Remove Museum of Art" }));
+    expect(await screen.findByText("Removed Museum of Art from your trip.")).toBeInTheDocument();
+  });
+
+  test("it falls back to 'Google place' and the budget lists that name", async () => {
+    serve(makeTrip([coffee, { ...googleStopPlace, display_name: "Google place" }]));
+    render(<RouteBuilder />);
+    expect(await screen.findByLabelText("Stop 2: Google place")).toBeInTheDocument();
+    expect(screen.getAllByText("Google place").length).toBeGreaterThan(0);
+  });
+
+  test("a saved Google place is never drawn on the map", async () => {
+    serve(makeTrip([coffee, googleStopPlace]));
+    render(<RouteBuilder />);
+    await screen.findByLabelText("Stop 2: Museum of Art");
+    expect(screen.getByRole("img", { name: /map with 1 place in route order/i })).toBeInTheDocument();
+  });
+});

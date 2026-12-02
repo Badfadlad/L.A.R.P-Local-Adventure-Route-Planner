@@ -108,3 +108,35 @@ export const CATEGORY_TILE = {
   nightlife: "bg-fuchsia-100 text-fuchsia-700",
   other: "bg-muted text-muted-foreground",
 };
+
+/** The name to show for a place: its live Google name or our own (the backend sends display_name). */
+export function placeName(place) {
+  return place?.display_name || place?.name || "Place";
+}
+
+const PRICE_LEVELS = {
+  PRICE_LEVEL_FREE: "Free",
+  PRICE_LEVEL_INEXPENSIVE: "Inexpensive ($)",
+  PRICE_LEVEL_MODERATE: "Moderate ($$)",
+  PRICE_LEVEL_EXPENSIVE: "Expensive ($$$)",
+  PRICE_LEVEL_VERY_EXPENSIVE: "Very expensive ($$$$)",
+};
+
+/** Google's price level as words, or null when it isn't one we know. */
+export function priceLevelText(level) {
+  return PRICE_LEVELS[level] ?? null;
+}
+
+export const GOOGLE_ATTRIBUTION = "Google Maps";
+
+const GOOGLE_PLACE_ID = /^[A-Za-z0-9_-]{10,256}$/; // the same rule as the backend
+
+/** Is this a plausible Google place id? (Checked before any API call.) */
+export function isGooglePlaceId(value) {
+  return typeof value === "string" && GOOGLE_PLACE_ID.test(value);
+}
+
+/** Link to a place page: `{ id }` for one of ours, `{ google }` for a live Google place. */
+export function placeHref({ id, google }) {
+  return google ? `/place?google=${encodeURIComponent(google)}` : `/place?id=${encodeURIComponent(id)}`;
+}

@@ -6,10 +6,11 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app.core.logging_setup import console_logger
 from app.core.settings import settings
 from app.integrations.base import ProviderError
 
-logger = logging.getLogger("app.integrations")
+logger = console_logger("app.integrations")  # one metadata line per provider call
 
 # httpx logs every request at INFO with the full URL, including the query string
 # (where an API key may be). Keep that out of the logs; we log our own safe line.

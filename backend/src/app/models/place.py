@@ -65,6 +65,37 @@ class Place(Base):
     bookmarks: Mapped[list["Bookmark"]] = relationship(back_populates="place", cascade="all, delete-orphan")
     trip_stops: Mapped[list["TripStop"]] = relationship(back_populates="place")
 
+    # Live Google data fetched for one response; never stored (see services/enrich.py).
+    _live_name = None
+    _live_maps_url = None
+
+    @property
+    def display_name(self) -> str:
+        """Our own name, or a live Google name for the response, or a neutral label."""
+        from app.integrations.google_data import GOOGLE_PLACE_LABEL  # local import: avoids an import cycle
+
+        if self.source == "google":
+            return self._live_name or GOOGLE_PLACE_LABEL
+        return self.name or ""
+
+    @property
+    def maps_url(self) -> str | None:
+        from app.integrations.google_data import maps_link
+
+        if self.source != "google" or not self.google_place_id:
+            return None
+        return self._live_maps_url or maps_link(self.google_place_id)
+
+    @property
+    def attribution(self) -> str | None:
+        from app.integrations.google_data import GOOGLE_ATTRIBUTION
+
+        return GOOGLE_ATTRIBUTION if self.source == "google" else None
+
+    @property
+    def cost_is_estimate(self) -> bool:
+        return self.source == "google"
+
     @property
     def average_rating(self) -> float | None:
         """Average review rating (1-5), or None if nobody has reviewed it yet."""

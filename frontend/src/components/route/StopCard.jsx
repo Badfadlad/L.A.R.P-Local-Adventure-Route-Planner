@@ -1,10 +1,11 @@
 "use client";
 
+import PlaceTitle from "@/components/places/PlaceTitle";
 import { ChevronDown, ChevronUp, Clock, GripVertical, Hourglass, Trash2, Wallet } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import PlaceImage from "@/components/places/PlaceImage";
-import { formatCost, placeSubtitle } from "@/lib/places";
+import { formatCost, placeName, placeSubtitle } from "@/lib/places";
 import { formatClock, formatDuration } from "@/lib/route";
 
 /**
@@ -32,7 +33,7 @@ export default function StopCard({
         {index + 1}
       </span>
       <article
-        aria-label={`Stop ${index + 1}: ${place.name}`}
+        aria-label={`Stop ${index + 1}: ${placeName(place)}`}
         className={cn(
           "flex min-w-0 flex-1 gap-3 rounded-xl border border-border bg-card p-3 transition-shadow",
           dragging && "opacity-50 shadow-lg"
@@ -40,7 +41,7 @@ export default function StopCard({
       >
         <PlaceImage place={place} className="h-20 w-16 sm:h-24 sm:w-20" />
         <div className="min-w-0 flex-1">
-          <h3 className="font-heading leading-tight font-semibold">{place.name}</h3>
+          <h3 className="font-heading leading-tight font-semibold"><PlaceTitle place={place} /></h3>
           <p className="truncate text-xs text-muted-foreground">
             {placeSubtitle(place)}
             {place.neighborhood ? ` · ${place.neighborhood}` : ""}
@@ -68,7 +69,7 @@ export default function StopCard({
             size="icon-sm"
             disabled={disabled || index === 0}
             onClick={() => onMove(index, index - 1)}
-            aria-label={`Move ${place.name} earlier`}
+            aria-label={`Move ${placeName(place)} earlier`}
           >
             <ChevronUp />
           </Button>
@@ -78,7 +79,7 @@ export default function StopCard({
             size="icon-sm"
             disabled={disabled || index === total - 1}
             onClick={() => onMove(index, index + 1)}
-            aria-label={`Move ${place.name} later`}
+            aria-label={`Move ${placeName(place)} later`}
           >
             <ChevronDown />
           </Button>
@@ -87,7 +88,7 @@ export default function StopCard({
             size="icon-sm"
             disabled={disabled}
             onClick={() => onRemove(stop)}
-            aria-label={`Remove ${place.name}`}
+            aria-label={`Remove ${placeName(place)}`}
             className="text-muted-foreground hover:text-destructive"
           >
             <Trash2 />

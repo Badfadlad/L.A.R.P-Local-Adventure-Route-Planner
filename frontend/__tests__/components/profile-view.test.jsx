@@ -194,3 +194,30 @@ test("other errors when adding to the trip still show the real message", async (
   expect(await screen.findByText("Trip is full")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Add Balboa Park to your trip" })).toBeEnabled();
 });
+
+test("saved Google places show their live name, a Maps link and the credit in bookmarks", async () => {
+  const googlePlace = {
+    id: 42, name: null, display_name: "Museum of Art", source: "google", attribution: "Google Maps",
+    maps_url: "https://maps.google.com/?cid=1", category: "museum", estimated_cost: 20,
+  };
+  mockData({ bookmarks: [{ id: 6, place_id: 42, place: googlePlace, note: null }] });
+  mockSearch = "tab=bookmarks";
+  render(<ProfileView />);
+  const card = (await screen.findByRole("heading", { level: 3, name: /Museum of Art/ })).closest("article");
+  expect(within(card).getByRole("link", { name: "Museum of Art" })).toHaveAttribute("href", "https://maps.google.com/?cid=1");
+  expect(within(card).getByLabelText("Google Maps")).toBeInTheDocument();
+  expect(within(card).getByRole("button", { name: "Remove bookmark for Museum of Art" })).toBeInTheDocument();
+});
+
+test("a saved Google place in a review shows its live name with the credit", async () => {
+  const googlePlace = {
+    id: 42, name: null, display_name: "Google place", source: "google", attribution: "Google Maps",
+    maps_url: "https://www.google.com/maps/search/?api=1&query=Google&query_place_id=x", category: "museum",
+  };
+  mockData({ reviews: [{ id: 1, place_id: 42, place: googlePlace, rating: 4, comment: "Nice", created_at: "2026-10-18T10:00:00Z" }] });
+  mockSearch = "tab=reviews";
+  render(<ProfileView />);
+  const item = (await screen.findByText("Nice")).closest("li");
+  expect(within(item).getByText("Google place")).toBeInTheDocument();
+  expect(within(item).getByLabelText("Google Maps")).toBeInTheDocument();
+});

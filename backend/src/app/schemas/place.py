@@ -64,6 +64,10 @@ class PlaceSummary(BaseModel):
     image_url: str | None = None
     source: str = "local"
     google_place_id: str | None = None
+    display_name: str = ""
+    maps_url: str | None = None
+    attribution: str | None = None
+    cost_is_estimate: bool = False
 
 
 class PlaceRead(PlaceBase):
@@ -75,6 +79,10 @@ class PlaceRead(PlaceBase):
     city: str | None = None
     source: str = "local"
     google_place_id: str | None = None
+    display_name: str = ""
+    maps_url: str | None = None
+    attribution: str | None = None
+    cost_is_estimate: bool = False
     created_at: datetime
     # Computed from reviews (see Place.average_rating in models/place.py)
     average_rating: float | None = None

@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { bookmarksApi, getErrorMessage, placesApi, tripsApi } from "@/api/api";
 import { useAuth } from "@/context/AuthContext";
 import { ALREADY_IN_TRIP, addPlaceToActiveTrip, getActiveTripId } from "@/lib/activeTrip";
-import { FILTER_CHIPS, chipsToParams, toggleChip } from "@/lib/places";
+import { FILTER_CHIPS, chipsToParams, placeName, toggleChip } from "@/lib/places";
 import { sanitizeSearch } from "@/lib/validation";
 import FilterChips from "./FilterChips";
 import MapPreview from "./MapPreview";
@@ -68,7 +68,7 @@ export default function DiscoverView() {
     let cancelled = false;
     (async () => {
       try {
-        const { data } = await bookmarksApi.list();
+        const { data } = await bookmarksApi.list({ liveNames: false });
         if (!cancelled) setBookmarks(Object.fromEntries(data.map((b) => [b.place_id, b.id])));
       } catch {
         /* bookmarks are optional on this page */
@@ -104,7 +104,7 @@ export default function DiscoverView() {
       const { alreadyInTrip } = await addPlaceToActiveTrip(place);
       setAddedIds((prev) => new Set(prev).add(place.id));
       setStatus({
-        text: alreadyInTrip ? ALREADY_IN_TRIP : `${place.name} was added to your trip.`,
+        text: alreadyInTrip ? ALREADY_IN_TRIP : `${placeName(place)} was added to your trip.`,
         tripLink: true,
       });
     } catch (err) {
@@ -124,11 +124,11 @@ export default function DiscoverView() {
       if (existing) {
         await bookmarksApi.remove(existing);
         setBookmarks(({ [place.id]: _removed, ...rest }) => rest);
-        setStatus({ text: `Removed ${place.name} from your bookmarks.` });
+        setStatus({ text: `Removed ${placeName(place)} from your bookmarks.` });
       } else {
         const { data } = await bookmarksApi.create(place.id);
         setBookmarks((prev) => ({ ...prev, [place.id]: data.id }));
-        setStatus({ text: `Bookmarked ${place.name}.` });
+        setStatus({ text: `Bookmarked ${placeName(place)}.` });
       }
     } catch (err) {
       setStatus({ text: getErrorMessage(err, "Could not update your bookmark.") });

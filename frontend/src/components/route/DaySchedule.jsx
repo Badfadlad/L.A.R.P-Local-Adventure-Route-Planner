@@ -1,5 +1,6 @@
 "use client";
 
+import PlaceTitle from "@/components/places/PlaceTitle";
 import { Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +30,7 @@ export default function DaySchedule({ stops, schedule }) {
                   {i + 1}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate font-medium">{stop.place.name}</p>
+                  <p className="truncate font-medium"><PlaceTitle place={stop.place} /></p>
                   <p className="text-xs text-muted-foreground">
                     {formatClock(s.arrive)} - {formatClock(s.depart)} · {formatDuration(s.duration)}
                   </p>

@@ -1,5 +1,6 @@
 "use client";
 
+import PlaceTitle from "@/components/places/PlaceTitle";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -10,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { bookmarksApi, getErrorMessage, reviewsApi, tripsApi, usersApi } from "@/api/api";
 import { ALREADY_IN_TRIP, addPlaceToActiveTrip } from "@/lib/activeTrip";
 import { formatTripDate } from "@/lib/dates";
-import { placeSubtitle } from "@/lib/places";
+import { placeName, placeSubtitle } from "@/lib/places";
 import TripCard from "@/components/trips/TripCard";
 import BookmarkCard from "./BookmarkCard";
 import EditProfileDialog from "./EditProfileDialog";
@@ -95,7 +96,7 @@ export default function ProfileView() {
     try {
       const { alreadyInTrip } = await addPlaceToActiveTrip(place);
       setAddedIds((ids) => (ids.includes(place.id) ? ids : [...ids, place.id]));
-      setStatus(alreadyInTrip ? ALREADY_IN_TRIP : `${place.name} was added to your trip.`);
+      setStatus(alreadyInTrip ? ALREADY_IN_TRIP : `${placeName(place)} was added to your trip.`);
     } catch (err) {
       setStatus(getErrorMessage(err, "Could not add that place."));
     } finally {
@@ -109,7 +110,7 @@ export default function ProfileView() {
       await bookmarksApi.remove(bookmark.id);
       setBookmarks((list) => list.filter((b) => b.id !== bookmark.id));
       setProfile((p) => ({ ...p, bookmark_count: Math.max(0, p.bookmark_count - 1) }));
-      setStatus(`Removed ${bookmark.place.name} from your bookmarks.`);
+      setStatus(`Removed ${placeName(bookmark.place)} from your bookmarks.`);
     } catch (err) {
       setStatus(getErrorMessage(err));
     } finally {
@@ -122,7 +123,7 @@ export default function ProfileView() {
       const { data } = await reviewsApi.create({ place_id: item.place.id, trip_id: item.tripId, rating, comment });
       setReviews((list) => [data, ...list]);
       setProfile((p) => ({ ...p, review_count: p.review_count + 1 }));
-      setStatus(`Thanks! Your review of ${item.place.name} was posted.`);
+      setStatus(`Thanks! Your review of ${placeName(item.place)} was posted.`);
     } catch (err) {
       throw new Error(getErrorMessage(err, "Could not post your review."));
     }
@@ -261,7 +262,7 @@ export default function ProfileView() {
                     <li key={r.id} className="space-y-2 rounded-2xl border border-border bg-card p-4">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="truncate font-medium">{r.place.name}</h3>
+                          <h3 className="truncate font-medium"><PlaceTitle place={r.place} /></h3>
                           <p className="text-xs text-muted-foreground">{placeSubtitle(r.place)}</p>
                         </div>
                         <StarRating value={r.rating} readOnly size="sm" />

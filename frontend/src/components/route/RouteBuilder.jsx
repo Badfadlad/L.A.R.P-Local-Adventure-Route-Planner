@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton";
 import MapPreview from "@/components/places/MapPreview";
 import { getErrorMessage, tripsApi } from "@/api/api";
+import { placeName } from "@/lib/places";
 import { getActiveTripId, setActiveTripId } from "@/lib/activeTrip";
 import { formatTripDate } from "@/lib/dates";
 import {
@@ -133,9 +134,9 @@ export default function RouteBuilder() {
     return mutate(() => tripsApi.reorderStops(trip.id, newOrder.map((s) => s.id)), text);
   }
 
-  const onMove = (from, to) => reorder(moveItem(stops, from, to), `Moved ${stops[from].place.name}.`);
+  const onMove = (from, to) => reorder(moveItem(stops, from, to), `Moved ${placeName(stops[from].place)}.`);
   const onRemove = (stop) =>
-    mutate(() => tripsApi.removeStop(trip.id, stop.id), `Removed ${stop.place.name} from your trip.`);
+    mutate(() => tripsApi.removeStop(trip.id, stop.id), `Removed ${placeName(stop.place)} from your trip.`);
   const onMode = (newMode) =>
     mutate(() => tripsApi.update(trip.id, { transport_mode: newMode }), `Travel mode set to ${newMode}.`);
   const onOptimize = () => {

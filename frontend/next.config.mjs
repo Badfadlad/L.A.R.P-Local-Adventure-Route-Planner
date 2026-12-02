@@ -13,7 +13,8 @@ const csp = [
   // Next.js inlines small bootstrapping scripts; dev mode also needs eval for fast refresh.
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:",
+  // Our own images, inline/blob images, and Google place photos (served from lhN.googleusercontent.com).
+  "img-src 'self' data: blob: https://*.googleusercontent.com",
   "font-src 'self' data:",
   `connect-src 'self' ${apiOrigin}${isDev ? " ws: wss:" : ""}`.trim(),
   "object-src 'none'",

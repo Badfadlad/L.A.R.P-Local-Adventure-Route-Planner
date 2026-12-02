@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import get_current_user, get_db
 from app.models import User
 from app.schemas.bookmark import BookmarkCreate, BookmarkRead, BookmarkUpdate
+from app.services import enrich
 from app.services import bookmark as service
 
 router = APIRouter(prefix="/bookmarks", tags=["bookmarks"])
@@ -16,8 +17,12 @@ def _user_id(current_user: User = Depends(get_current_user)) -> int:
 
 
 @router.get("", response_model=list[BookmarkRead])
-def list_bookmarks(user_id: int = Depends(_user_id), db: Session = Depends(get_db)):
-    return service.list_bookmarks(db, user_id)
+def list_bookmarks(
+    live_names: bool = Query(default=True, description="Look up live Google names (one upstream call per saved Google place)"),
+    user_id: int = Depends(_user_id),
+    db: Session = Depends(get_db),
+):
+    return enrich.enrich_items(service.list_bookmarks(db, user_id), allow_calls=live_names)
 
 
 @router.post("", response_model=BookmarkRead, status_code=status.HTTP_201_CREATED)

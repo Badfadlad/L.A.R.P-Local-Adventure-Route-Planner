@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.models.enums import PlaceCategory, TransportMode
+from app.schemas.google import GooglePlaceResult
 from app.schemas.place import PlaceRead
 
 Keyword = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
@@ -53,14 +54,30 @@ class RecommendationRequest(BaseModel):
 
 
 class RecommendedPlace(BaseModel):
+    """One of our curated places."""
+
+    kind: Literal["local"] = "local"
     place: PlaceRead
     score: float
     reasons: list[str]
+
+
+class RecommendedGooglePlace(BaseModel):
+    """A live Google search result (transient; shown, never stored)."""
+
+    kind: Literal["google"] = "google"
+    google: GooglePlaceResult
+    score: float
+    reasons: list[str]
+
+
+RecommendationItem = Annotated[RecommendedPlace | RecommendedGooglePlace, Field(discriminator="kind")]
 
 
 class RecommendationResponse(BaseModel):
     intent: PlanIntent
     intent_source: Literal["anthropic", "rules"]
     intent_fallback_reason: str | None = None
-    results: list[RecommendedPlace]
-    results_source: Literal["curated"] = "curated"
+    results: list[RecommendationItem]
+    results_source: Literal["google", "curated"] = "curated"
+    places_fallback_reason: str | None = None

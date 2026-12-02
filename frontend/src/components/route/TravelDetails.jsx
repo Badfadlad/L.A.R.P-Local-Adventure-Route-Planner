@@ -1,3 +1,4 @@
+import PlaceTitle from "@/components/places/PlaceTitle";
 import { ArrowRight, Clock } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCost } from "@/lib/places";
@@ -31,9 +32,9 @@ export default function TravelDetails({ stops, schedule, mode, modeLabel, onMode
                 >
                   <div className="min-w-0 space-y-2">
                     <p className="flex flex-wrap items-center gap-2 font-medium">
-                      <Num n={i + 1} /> {from.place.name}
+                      <Num n={i + 1} /> <PlaceTitle place={from.place} />
                       <ArrowRight aria-label="to" className="size-4 text-muted-foreground" />
-                      <Num n={i + 2} /> {stop.place.name}
+                      <Num n={i + 2} /> <PlaceTitle place={stop.place} />
                     </p>
                     <p className="text-sm text-muted-foreground">
                       {modeLabel} {formatDuration(leg.minutes)} · {leg.miles} mi

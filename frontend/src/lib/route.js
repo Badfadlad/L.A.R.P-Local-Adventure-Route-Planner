@@ -1,3 +1,5 @@
+import { placeName } from "@/lib/places";
+
 /**
  * Route helpers for the Route Builder: time formatting, the day schedule, reordering.
  *
@@ -91,7 +93,7 @@ export function buildSchedule(stops, { startTime = "09:00", legs = [] } = {}) {
 export function buildBudget(stops, { budget = null, stopsTotal = 0, transportCost = 0, total = 0, remaining = null } = {}) {
   const items = stops.map((s) => ({
     id: s.id,
-    name: s.place?.name ?? "Stop",
+    name: placeName(s.place) || "Stop",
     cost: Number(s.cost ?? s.estimated_cost ?? s.place?.estimated_cost ?? 0),
   }));
   return {

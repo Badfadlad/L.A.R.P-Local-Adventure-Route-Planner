@@ -15,6 +15,7 @@
 """
 
 import ipaddress
+import logging
 import os
 import secrets
 import socket
@@ -121,6 +122,9 @@ def _no_external_services(monkeypatch):
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", None)
     monkeypatch.setattr(settings, "EXTERNAL_APIS_ENABLED", True)
     monkeypatch.setattr(settings, "EXTERNAL_DAILY_CALL_CAP", 500)
+    # Our console loggers do not propagate in production; let pytest's caplog see them.
+    for name in ("app.integrations", "app.recommendations", "app.google"):
+        monkeypatch.setattr(logging.getLogger(name), "propagate", True)
     usage.reset()
     recommend_service.limiter.reset()
     yield

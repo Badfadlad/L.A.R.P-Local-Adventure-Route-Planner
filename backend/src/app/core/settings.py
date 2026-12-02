@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: SecretStr | None = None
     LLM_MODEL: str = "claude-haiku-5-5"
     EXTERNAL_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1, le=30)
-    EXTERNAL_DAILY_CALL_CAP: int = Field(default=500, ge=0)  # 0 = no external calls
+    EXTERNAL_DAILY_CALL_CAP: int = Field(default=3000, ge=0)  # 0 = no external calls
     EXTERNAL_APIS_ENABLED: bool = True
 
     @field_validator("GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "ANTHROPIC_API_KEY", mode="before")

@@ -55,7 +55,7 @@ test("homepage prompt shows recommendations, then opens Discover with matching f
   await page.getByRole("button", { name: "Plan my day" }).click();
   const results = page.getByRole("region", { name: "Recommended for you" });
   await expect(results.getByRole("heading", { name: "Balboa Park" })).toBeVisible();
-  await expect(results.getByText("Results from our curated San Diego list.")).toBeVisible();
+  await expect(results.getByText("Showing our curated picks")).toBeVisible();
   await results.getByRole("link", { name: "See more in Discover" }).click();
   await expect(page).toHaveURL(/\/discover\?chips=park&budget=60/);
   await expect(page.getByRole("button", { name: "Parks" })).toHaveAttribute("aria-pressed", "true");

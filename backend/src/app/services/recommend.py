@@ -8,15 +8,17 @@ from typing import Callable
 
 from sqlalchemy.orm import Session
 
+from app.core.logging_setup import console_logger
 from app.core.settings import settings
 from app.integrations import intent_rules, places_db
 from app.integrations.deadline import Deadline
 from app.integrations.intent_llm import AnthropicIntentParser
 from app.integrations.registry import anthropic_available, call_with_fallback
+from app.services import google_places
 from app.models import User
-from app.schemas.intent import PlanIntent, RecommendationResponse, RecommendedPlace
+from app.schemas.intent import PlanIntent, RecommendationResponse, RecommendedGooglePlace, RecommendedPlace
 
-logger = logging.getLogger("app.recommendations")
+logger = console_logger("app.recommendations")
 
 USER_LIMIT = 10  # requests per minute per user that may use the LLM parser
 USER_WINDOW_SECONDS = 60.0
@@ -80,21 +82,35 @@ def understand(
     return result.value, ("anthropic" if result.source == "anthropic" else "rules"), result.fallback_reason
 
 
+def find_places(db: Session, intent: PlanIntent, user: User | None, deadline: Deadline):
+    """(results, source, fallback reason). Anonymous visitors and any Google problem get our curated list."""
+    reason = "anonymous" if user is None else google_places.unavailable_reason()
+    if reason is None:
+        found, reason = google_places.search_for_intent(intent, deadline)
+        if found:
+            return [RecommendedGooglePlace(google=p, score=round(s, 2), reasons=r) for s, p, r in found], "google", None
+    curated = places_db.search(db, intent)  # local and fast: always runs
+    return [RecommendedPlace(place=c.place, score=c.score, reasons=c.reasons) for c in curated], "curated", reason
+
+
 def recommend(
     db: Session, prompt: str, user: User | None, deadline_seconds: float | None = None
 ) -> RecommendationResponse:
     start = time.perf_counter()
     deadline = Deadline(RECOMMENDATION_DEADLINE_SECONDS if deadline_seconds is None else deadline_seconds)
     intent, source, reason = understand(prompt, user, deadline)
-    scored = places_db.search(db, intent)
+    results, results_source, places_reason = find_places(db, intent, user, deadline)
     # Metadata only: never the prompt or the parsed intent.
     logger.info(
-        "recommendations user=%s prompt_chars=%d intent_source=%s reason=%s results=%d (%.0f ms)",
-        user.id if user else "anon", len(prompt), source, reason, len(scored), (time.perf_counter() - start) * 1000,
+        "recommendations user=%s prompt_chars=%d intent_source=%s reason=%s results_source=%s places_reason=%s results=%d (%.0f ms)",
+        user.id if user else "anon", len(prompt), source, reason, results_source, places_reason, len(results),
+        (time.perf_counter() - start) * 1000,
     )
     return RecommendationResponse(
         intent=intent,
         intent_source=source,
         intent_fallback_reason=reason,
-        results=[RecommendedPlace(place=s.place, score=s.score, reasons=s.reasons) for s in scored],
+        results=results,
+        results_source=results_source,
+        places_fallback_reason=places_reason,
     )
