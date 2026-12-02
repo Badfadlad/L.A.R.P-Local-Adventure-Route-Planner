@@ -103,6 +103,14 @@ def test_public_config_only_exposes_the_browser_key(client, monkeypatch):
     assert response.headers["cache-control"] == "no-store"
 
 
+def test_public_config_hides_the_key_when_external_apis_are_off(client, monkeypatch):
+    monkeypatch.setattr(settings, "GOOGLE_MAPS_BROWSER_KEY", "browser-key-123")
+    monkeypatch.setattr(settings, "EXTERNAL_APIS_ENABLED", False)
+    response = client.get("/api/v1/config/public")
+    assert response.json() == {"maps_browser_key": None}
+    assert "browser-key-123" not in response.text
+
+
 # --- request_json ----------------------------------------------------------
 
 

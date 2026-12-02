@@ -14,6 +14,8 @@ class PublicConfig(BaseModel):
 
 @router.get("/public", response_model=PublicConfig)
 def public_config(response: Response):
-    """The Google Maps browser key (public, referrer-restricted), or null."""
+    """The Google Maps browser key (public, referrer-restricted), or null when there is none
+    or external APIs are switched off (EXTERNAL_APIS_ENABLED=false)."""
     response.headers["Cache-Control"] = "no-store"
-    return PublicConfig(maps_browser_key=settings.GOOGLE_MAPS_BROWSER_KEY)
+    key = settings.GOOGLE_MAPS_BROWSER_KEY if settings.EXTERNAL_APIS_ENABLED else None
+    return PublicConfig(maps_browser_key=key or None)
