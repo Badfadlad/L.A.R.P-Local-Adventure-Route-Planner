@@ -61,6 +61,9 @@ export function getErrorMessage(error, fallback = "Something went wrong. Please 
 // Resource helpers keep endpoint details out of UI components. They can be
 // reused by the Discover, Route Builder, and Account screens in later parts.
 export const placesApi = {
+  // Google places (login required): live details, and saving one as our own minimal row.
+  googleDetails: (googleId) => api.get(`/places/google/${googleId}`),
+  saveGoogle: (googleId) => api.post(`/places/google/${googleId}`),
   list: (params = {}) => api.get("/places", { params }),
   get: (placeId) => api.get(`/places/${placeId}`),
   create: (place) => api.post("/places", place),
@@ -73,6 +76,7 @@ export const tripsApi = {
   get: (tripId) => api.get(`/trips/${tripId}`),
   create: (trip) => api.post("/trips", trip),
   update: (tripId, trip) => api.patch(`/trips/${tripId}`, trip),
+  computeRoute: (tripId) => api.post(`/trips/${tripId}/route`),
   remove: (tripId) => api.delete(`/trips/${tripId}`),
   complete: (tripId) => api.post(`/trips/${tripId}/complete`),
   addStop: (tripId, stop) => api.post(`/trips/${tripId}/stops`, stop),
@@ -82,9 +86,19 @@ export const tripsApi = {
 };
 
 export const bookmarksApi = {
-  list: () => api.get("/bookmarks"),
+  // `liveNames: false` skips the live Google name lookups (one upstream call each) when only ids are needed.
+  list: ({ liveNames = true } = {}) => api.get("/bookmarks", { params: liveNames ? {} : { live_names: false } }),
   create: (placeId, note) => api.post("/bookmarks", { place_id: placeId, note: note || null }),
   remove: (bookmarkId) => api.delete(`/bookmarks/${bookmarkId}`),
+};
+
+export const configApi = {
+  // Public settings: only the Google Maps browser key (public by design, referrer-restricted).
+  public: () => api.get("/config/public"),
+};
+
+export const recommendationsApi = {
+  create: (prompt) => api.post("/recommendations", { prompt }),
 };
 
 export const reviewsApi = {

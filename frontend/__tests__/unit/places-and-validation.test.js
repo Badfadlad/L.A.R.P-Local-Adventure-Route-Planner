@@ -1,11 +1,9 @@
 import {
   chipsToParams,
   formatCost,
-  parsePlanPrompt,
   placeImage,
   placeSubtitle,
   toggleChip,
-  withPlaceDetails,
 } from "@/lib/places";
 import { sanitizeSearch, sanitizeText, validateProfile, validateReview, validateTrip } from "@/lib/validation";
 import { formatTripDate } from "@/lib/dates";
@@ -36,26 +34,10 @@ describe("places helpers", () => {
     expect(toggleChip(chips, "park")).toEqual(["under25"]);
   });
 
-  test("homepage prompt becomes filters and a budget", () => {
-    expect(parsePlanPrompt("A relaxed Saturday under $80 with parks and lunch")).toEqual({
-      chips: ["park"],
-      budget: 80,
-    });
-    expect(parsePlanPrompt("free beach day")).toEqual({ chips: ["beach", "free"], budget: null });
-  });
-
   test("placeImage only allows safe URLs", () => {
     expect(placeImage({ name: "X", image_url: "https://example.com/a.jpg" })).toBe("https://example.com/a.jpg");
     expect(placeImage({ name: "X", image_url: "javascript:alert(1)" })).toBeNull();
     expect(placeImage({ name: "Balboa Park" })).toBe("/images/places/balboa-park.jpg");
-  });
-
-  test("withPlaceDetails adds coordinates to trip stops", () => {
-    const stops = [{ id: 1, place: { id: 7, name: "Balboa Park" } }];
-    const all = [{ id: 7, name: "Balboa Park", latitude: 32.7, longitude: -117.1, typical_duration_minutes: 120 }];
-    const [filled] = withPlaceDetails(stops, all);
-    expect(filled.place.latitude).toBe(32.7);
-    expect(filled.duration_minutes).toBe(120);
   });
 });
 

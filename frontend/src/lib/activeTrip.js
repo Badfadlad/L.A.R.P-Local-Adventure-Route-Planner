@@ -71,9 +71,20 @@ export async function ensureActiveTrip() {
   return data;
 }
 
-/** Add a place to the active trip. Returns the updated trip id. */
+/**
+ * Add a place to the active trip. Returns { tripId, alreadyInTrip }.
+ * A 409 from the backend (the place is already a stop) is not an error: the result
+ * says so and the caller shows "Already in your trip".
+ */
+export const ALREADY_IN_TRIP = "Already in your trip";
+
 export async function addPlaceToActiveTrip(place) {
   const trip = await ensureActiveTrip();
-  await tripsApi.addStop(trip.id, { place_id: place.id });
-  return trip.id;
+  try {
+    await tripsApi.addStop(trip.id, { place_id: place.id });
+  } catch (err) {
+    if (err?.response?.status === 409) return { tripId: trip.id, alreadyInTrip: true };
+    throw err;
+  }
+  return { tripId: trip.id, alreadyInTrip: false };
 }

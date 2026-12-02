@@ -4,18 +4,18 @@
 #
 # Then open https://localhost (accept the local certificate warning once).
 # Services: PostgreSQL database, FastAPI backend, Next.js frontend, and Caddy
-# serving everything over HTTPS. See README.md ("Run everything with Docker").
+# serving everything over HTTPS. See README.md ("Quick start (Docker only)").
 
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: larp
       POSTGRES_USER: larp
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-larp-dev-password}
     volumes:
-      - db-data:/var/lib/postgresql/data
+      - pg-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U larp -d larp"]
       interval: 5s
@@ -27,10 +27,26 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://larp:${POSTGRES_PASSWORD:-larp-dev-password}@db:5432/larp
-      # Required: set it in the .env file next to this one (see .env.example).
-      # At least 32 characters and not a placeholder, or the backend refuses to start.
-      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in the repo-root .env (see .env.example)}
+      # Optional: empty = Docker generates one on first start and keeps it in the
+      # backend-secret volume (see .env.example). If set: >= 32 chars, not a placeholder.
+      SECRET_KEY: ${SECRET_KEY:-}
       CORS_ORIGINS: https://localhost
+      # Optional external services (empty = off; the app works without them).
+      GOOGLE_MAPS_SERVER_KEY: ${GOOGLE_MAPS_SERVER_KEY:-}
+      GOOGLE_MAPS_BROWSER_KEY: ${GOOGLE_MAPS_BROWSER_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-claude-haiku-5-5}
+      EXTERNAL_TIMEOUT_SECONDS: ${EXTERNAL_TIMEOUT_SECONDS:-10}
+      EXTERNAL_DAILY_CALL_CAP: ${EXTERNAL_DAILY_CALL_CAP:-3000}
+      EXTERNAL_APIS_ENABLED: ${EXTERNAL_APIS_ENABLED:-true}
+    volumes:
+      - backend-secret:/run/larp-secret
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
     depends_on:
       db:
         condition: service_healthy
@@ -41,8 +57,15 @@ services:
       args:
         NEXT_PUBLIC_API_URL: /api/v1
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
   proxy:
     image: caddy:2-alpine
@@ -54,9 +77,12 @@ services:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
     depends_on:
-      - frontend
-      - backend
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
 
 volumes:
-  db-data:
+  pg-data:
   caddy-data:
+  backend-secret:

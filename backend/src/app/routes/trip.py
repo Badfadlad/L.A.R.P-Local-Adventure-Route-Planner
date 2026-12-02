@@ -10,9 +10,10 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import get_current_user, get_db
 from app.models import TripStatus, User
 from app.schemas.trip import (
-    TripCreate, TripRead, TripStopCreate, TripStopRead, TripStopReorder,
+    RouteRead, TripCreate, TripRead, TripStopCreate, TripStopRead, TripStopReorder,
     TripStopUpdate, TripSummary, TripUpdate,
 )
+from app.services import enrich
 from app.services import trip as trip_service
 
 router = APIRouter(prefix="/trips", tags=["trips"])
@@ -33,7 +34,7 @@ def list_trips(
 
 @router.get("/{trip_id}", response_model=TripRead)
 def get_trip(trip_id: int, user_id: int = Depends(_user_id), db: Session = Depends(get_db)):
-    return trip_service.get_trip(db, trip_id, user_id)
+    return enrich.enrich_trip(trip_service.get_trip(db, trip_id, user_id))
 
 
 @router.post("", response_model=TripRead, status_code=status.HTTP_201_CREATED)
@@ -43,7 +44,7 @@ def create_trip(data: TripCreate, user_id: int = Depends(_user_id), db: Session 
 
 @router.patch("/{trip_id}", response_model=TripRead)
 def update_trip(trip_id: int, data: TripUpdate, user_id: int = Depends(_user_id), db: Session = Depends(get_db)):
-    return trip_service.update_trip(db, trip_id, user_id, data)
+    return enrich.enrich_trip(trip_service.update_trip(db, trip_id, user_id, data))
 
 
 @router.delete("/{trip_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -54,7 +55,12 @@ def delete_trip(trip_id: int, user_id: int = Depends(_user_id), db: Session = De
 
 @router.post("/{trip_id}/complete", response_model=TripRead)
 def complete_trip(trip_id: int, user_id: int = Depends(_user_id), db: Session = Depends(get_db)):
-    return trip_service.complete_trip(db, trip_id, user_id)
+    return enrich.enrich_trip(trip_service.complete_trip(db, trip_id, user_id))
+
+
+@router.post("/{trip_id}/route", response_model=RouteRead)
+def compute_route(trip_id: int, user_id: int = Depends(_user_id), db: Session = Depends(get_db)):
+    return trip_service.compute_route(db, trip_id, user_id)
 
 
 @router.post("/{trip_id}/stops", response_model=TripStopRead, status_code=status.HTTP_201_CREATED)
@@ -75,4 +81,4 @@ def delete_stop(trip_id: int, stop_id: int, user_id: int = Depends(_user_id), db
 
 @router.put("/{trip_id}/stops/order", response_model=TripRead)
 def reorder_stops(trip_id: int, data: TripStopReorder, user_id: int = Depends(_user_id), db: Session = Depends(get_db)):
-    return trip_service.reorder_stops(db, trip_id, user_id, data)
+    return enrich.enrich_trip(trip_service.reorder_stops(db, trip_id, user_id, data))

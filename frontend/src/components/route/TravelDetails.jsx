@@ -1,3 +1,5 @@
+import PlaceTitle from "@/components/places/PlaceTitle";
+import LegSource from "./LegSource";
 import { ArrowRight, Clock } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatCost } from "@/lib/places";
@@ -22,7 +24,7 @@ export default function TravelDetails({ stops, schedule, mode, modeLabel, onMode
           <ol className="space-y-3">
             {stops.slice(1).map((stop, i) => {
               const from = stops[i];
-              const leg = schedule[i + 1].legBefore;
+              const leg = schedule[i + 1].legBefore ?? { minutes: 0, miles: 0, cost: 0 };
               const leave = schedule[i].depart;
               return (
                 <li
@@ -31,12 +33,13 @@ export default function TravelDetails({ stops, schedule, mode, modeLabel, onMode
                 >
                   <div className="min-w-0 space-y-2">
                     <p className="flex flex-wrap items-center gap-2 font-medium">
-                      <Num n={i + 1} /> {from.place.name}
+                      <Num n={i + 1} /> <PlaceTitle place={from.place} />
                       <ArrowRight aria-label="to" className="size-4 text-muted-foreground" />
-                      <Num n={i + 2} /> {stop.place.name}
+                      <Num n={i + 2} /> <PlaceTitle place={stop.place} />
                     </p>
                     <p className="text-sm text-muted-foreground">
                       {modeLabel} {formatDuration(leg.minutes)} · {leg.miles} mi
+                      <LegSource leg={leg} />
                     </p>
                   </div>
                   <div className="flex items-center gap-4 text-sm md:justify-end">

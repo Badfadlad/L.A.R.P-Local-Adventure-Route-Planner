@@ -21,7 +21,8 @@ def get_by_id(db: Session, place_id: int) -> Place | None:
 
 
 def list_places(db: Session, params: PlaceSearchParams) -> list[Place]:
-    stmt = select(Place).options(joinedload(Place.reviews))
+    # The public list is our own curated places only; Google places appear only through trips and bookmarks.
+    stmt = select(Place).options(joinedload(Place.reviews)).where(Place.source == "local")
 
     if params.q:
         text = f"%{params.q.strip()}%"

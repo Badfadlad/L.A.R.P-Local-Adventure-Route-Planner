@@ -158,11 +158,11 @@ describe("TripCard", () => {
 describe("BudgetCard", () => {
   test("shows remaining money, or how much you're over", () => {
     const stops = [{ id: 1, place: { name: "The Prado" }, cost: 32 }];
-    const { rerender } = render(<BudgetCard budget={buildBudget(stops, { budget: 100 })} />);
+    const { rerender } = render(<BudgetCard budget={buildBudget(stops, { budget: 100, stopsTotal: 32, transportCost: 0, total: 32, remaining: 68 })} />);
     expect(screen.getByText("Remaining")).toBeInTheDocument();
     expect(screen.getByText("$68")).toBeInTheDocument();
 
-    rerender(<BudgetCard budget={buildBudget(stops, { budget: 20 })} />);
+    rerender(<BudgetCard budget={buildBudget(stops, { budget: 20, stopsTotal: 32, transportCost: 0, total: 32, remaining: -12 })} />);
     expect(screen.getByText("Over budget")).toBeInTheDocument();
   });
 });

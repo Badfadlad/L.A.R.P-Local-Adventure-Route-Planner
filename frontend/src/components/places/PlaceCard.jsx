@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { Bookmark, BookmarkCheck, Check, Plus, Star } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { formatCost, placeSubtitle } from "@/lib/places";
+import { formatCost, placeHref, placeName, placeSubtitle } from "@/lib/places";
 import PlaceImage from "./PlaceImage";
 
 /**
@@ -32,7 +33,15 @@ export default function PlaceCard({
       <PlaceImage place={place} className="size-16 sm:size-20" />
 
       <div className="min-w-0 flex-1">
-        <h3 className="truncate font-heading text-base font-semibold">{place.name}</h3>
+        <h3 className="truncate font-heading text-base font-semibold">
+          {place.id != null && place.source !== "google" ? (
+            <Link href={placeHref({ id: place.id })} className="hover:underline focus-visible:underline">
+              {placeName(place)}
+            </Link>
+          ) : (
+            placeName(place)
+          )}
+        </h3>
         <p className="truncate text-sm text-muted-foreground">
           {placeSubtitle(place)}
           {place.neighborhood ? ` · ${place.neighborhood}` : ""}
@@ -58,7 +67,7 @@ export default function PlaceCard({
             size="icon"
             onClick={() => onToggleBookmark(place)}
             aria-pressed={bookmarked}
-            aria-label={bookmarked ? `Remove ${place.name} from bookmarks` : `Bookmark ${place.name}`}
+            aria-label={bookmarked ? `Remove ${placeName(place)} from bookmarks` : `Bookmark ${placeName(place)}`}
           >
             {bookmarked ? <BookmarkCheck className="text-brand" /> : <Bookmark />}
           </Button>
@@ -70,7 +79,7 @@ export default function PlaceCard({
             disabled={busy || added}
             onClick={() => onAdd(place)}
             className="border-brand/40 text-brand"
-            aria-label={added ? `${place.name} is in your trip` : `Add ${place.name} as a stop`}
+            aria-label={added ? `${placeName(place)} is in your trip` : `Add ${placeName(place)} as a stop`}
           >
             {added ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
             <span className="sm:hidden">{added ? "Added" : "Add"}</span>

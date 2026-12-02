@@ -6,6 +6,7 @@ import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatTripDate } from "@/lib/dates";
+import { formatCost } from "@/lib/places";
 
 /** Saved trip card: "San Diego Saturday · Oct 17 · 4 Stops · $60 Estimated". */
 export default function TripCard({ trip, onComplete, onDelete, busy = false, compact = false }) {
@@ -43,7 +44,7 @@ export default function TripCard({ trip, onComplete, onDelete, busy = false, com
         <div className="flex items-center gap-1.5">
           <Wallet aria-hidden="true" className="size-4" />
           <dt className="sr-only">Estimated cost</dt>
-          <dd>${Number(trip.estimated_total).toFixed(0)} Estimated</dd>
+          <dd>{formatCost(trip.estimated_total)} Estimated</dd>
         </div>
       </dl>
 

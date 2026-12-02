@@ -12,7 +12,7 @@ export const CATEGORY_LABELS = {
   viewpoint: "Viewpoint",
   beach: "Beach",
   nightlife: "Nightlife",
-  other: "Other",
+  other: "Place to visit", // Google places we have no closer category for
 };
 
 /**
@@ -109,40 +109,34 @@ export const CATEGORY_TILE = {
   other: "bg-muted text-muted-foreground",
 };
 
-/**
- * Turn the homepage text box ("A relaxed Saturday in San Diego under $80,
- * parks and lunch") into Discover filters + a budget.
- */
-export function parsePlanPrompt(text = "") {
-  const lower = text.toLowerCase();
-  let chips = [];
-  // First match wins for the category (the API filters one category at a time).
-  if (/\b(park|parks|garden|hike|outdoor)/.test(lower)) chips = toggleChip(chips, "park");
-  else if (/\b(lunch|dinner|food|eat|brunch|restaurant)/.test(lower)) chips = toggleChip(chips, "food");
-  else if (/\b(coffee|cafe|café)/.test(lower)) chips = toggleChip(chips, "cafe");
-  else if (/\b(beach|ocean|sunset)/.test(lower)) chips = toggleChip(chips, "beach");
-  else if (/\b(zoo|museum|activity|activities|fun)/.test(lower)) chips = toggleChip(chips, "activity");
-  if (/\bfree\b/.test(lower)) chips = toggleChip(chips, "free");
-
-  const money = /\$\s?(\d{1,5})/.exec(text) || /(\d{1,5})\s?(?:dollars|usd)/i.exec(text);
-  const budget = money ? Number(money[1]) : null;
-  return { chips, budget };
+/** The name to show for a place: its live Google name or our own (the backend sends display_name). */
+export function placeName(place) {
+  return place?.display_name || place?.name || "Place";
 }
 
-/**
- * Trip stops only include a short version of each place (no coordinates or
- * typical visit length). Fill those in from the full places list so the map
- * and route math work. `allPlaces` is the response of GET /places.
- */
-export function withPlaceDetails(stops, allPlaces) {
-  const byId = new Map(allPlaces.map((p) => [p.id, p]));
-  return stops.map((stop) => {
-    const full = byId.get(stop.place.id);
-    if (!full) return stop;
-    return {
-      ...stop,
-      duration_minutes: stop.duration_minutes ?? full.typical_duration_minutes ?? null,
-      place: { ...full, ...stop.place, latitude: full.latitude, longitude: full.longitude },
-    };
-  });
+const PRICE_LEVELS = {
+  PRICE_LEVEL_FREE: "Free",
+  PRICE_LEVEL_INEXPENSIVE: "Inexpensive ($)",
+  PRICE_LEVEL_MODERATE: "Moderate ($$)",
+  PRICE_LEVEL_EXPENSIVE: "Expensive ($$$)",
+  PRICE_LEVEL_VERY_EXPENSIVE: "Very expensive ($$$$)",
+};
+
+/** Google's price level as words, or null when it isn't one we know. */
+export function priceLevelText(level) {
+  return PRICE_LEVELS[level] ?? null;
+}
+
+export const GOOGLE_ATTRIBUTION = "Google Maps";
+
+const GOOGLE_PLACE_ID = /^[A-Za-z0-9_-]{10,256}$/; // the same rule as the backend
+
+/** Is this a plausible Google place id? (Checked before any API call.) */
+export function isGooglePlaceId(value) {
+  return typeof value === "string" && GOOGLE_PLACE_ID.test(value);
+}
+
+/** Link to a place page: `{ id }` for one of ours, `{ google }` for a live Google place. */
+export function placeHref({ id, google }) {
+  return google ? `/place?google=${encodeURIComponent(google)}` : `/place?id=${encodeURIComponent(id)}`;
 }

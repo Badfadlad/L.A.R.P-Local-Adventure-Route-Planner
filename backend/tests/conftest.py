@@ -14,14 +14,23 @@
 `admin_headers` an `Authorization: Bearer <token>` header for `admin_user`
 """
 
+import ipaddress
+import logging
 import os
 import secrets
+import socket
 
 # Must run before any `app` import: settings are read once at import time.
 # Never use the developer's real .env values or database in tests.
 os.environ["SECRET_KEY"] = secrets.token_urlsafe(48)
 os.environ["DATABASE_URL"] = "sqlite://"
+# Real external-service keys (shell or backend/.env) must never reach the tests.
+for _name in ("GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "ANTHROPIC_API_KEY"):
+    os.environ[_name] = ""
+os.environ["EXTERNAL_APIS_ENABLED"] = "true"
 
+import httpx  # noqa: E402
+import httpx2  # noqa: E402  (the Anthropic SDK's HTTP library)
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -31,6 +40,9 @@ from sqlalchemy.pool import StaticPool
 import app.models  # noqa: F401  (registers all tables)
 from app.core.auth import create_access_token, hash_password
 from app.core.database import Base, get_db
+from app.core.settings import settings
+from app.integrations import usage
+from app.services import recommend as recommend_service
 from app.main import app
 from app.models import User
 
@@ -97,3 +109,51 @@ def admin_user(db):
 def admin_headers(admin_user):
     token = create_access_token({"sub": str(admin_user.id)})
     return {"Authorization": f"Bearer {token}"}
+
+
+# --- External services: no keys, no real network ---------------------------
+
+
+@pytest.fixture(autouse=True)
+def _no_external_services(monkeypatch):
+    """Every test starts with no keys configured and a fresh daily call counter."""
+    monkeypatch.setattr(settings, "GOOGLE_MAPS_SERVER_KEY", None)
+    monkeypatch.setattr(settings, "GOOGLE_MAPS_BROWSER_KEY", None)
+    monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", None)
+    monkeypatch.setattr(settings, "EXTERNAL_APIS_ENABLED", True)
+    monkeypatch.setattr(settings, "EXTERNAL_DAILY_CALL_CAP", 500)
+    # Our console loggers do not propagate in production; let pytest's caplog see them.
+    for name in ("app.integrations", "app.recommendations", "app.google"):
+        monkeypatch.setattr(logging.getLogger(name), "propagate", True)
+    usage.reset()
+    recommend_service.limiter.reset()
+    yield
+    usage.reset()
+    recommend_service.limiter.reset()
+
+
+def _blocked(*args, **kwargs):
+    raise RuntimeError("real network call blocked in tests")
+
+
+@pytest.fixture(autouse=True)
+def _network_guard(monkeypatch):
+    """Block real outbound HTTP and non-loopback sockets (httpx.MockTransport still works)."""
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", _blocked)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", _blocked)
+    monkeypatch.setattr(httpx2.HTTPTransport, "handle_request", _blocked)
+    monkeypatch.setattr(httpx2.AsyncHTTPTransport, "handle_async_request", _blocked)
+    real_connect = socket.socket.connect
+
+    def guarded_connect(self, address):
+        if isinstance(address, tuple):
+            host = address[0]
+            try:
+                loopback = host == "localhost" or ipaddress.ip_address(host).is_loopback
+            except ValueError:
+                loopback = False
+            if not loopback:
+                raise RuntimeError("real network call blocked in tests")
+        return real_connect(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)

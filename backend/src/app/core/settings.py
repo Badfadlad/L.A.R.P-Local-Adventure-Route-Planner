@@ -13,8 +13,9 @@ Anywhere in the app, import the shared instance:
 """
 
 from functools import lru_cache
+from pathlib import Path
 
-from pydantic import ValidationError, field_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Values that appear in docs/examples and must never be used as a real signing key.
@@ -28,10 +29,16 @@ _PLACEHOLDER_SECRETS = {
 }
 _MIN_SECRET_LENGTH = 32
 
+# Local runs read the repo-root .env (shared external keys) first, then backend/.env
+# (relative to where the server starts); a later file wins on overlap and real
+# environment variables beat both. In Docker neither file exists, which is fine.
+_ROOT_ENV = Path(__file__).resolve().parents[4] / ".env"
+_ENV_FILES = (str(_ROOT_ENV), ".env")
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+        env_file=_ENV_FILES, env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
     )
 
     APP_NAME: str = "LARP API"
@@ -48,6 +55,26 @@ class Settings(BaseSettings):
 
     # CORS (used by Part 5) - comma-separated string in .env
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
+
+    # External services (all optional: the app works without any of them).
+    # Empty or whitespace-only values count as "not set".
+    GOOGLE_MAPS_SERVER_KEY: SecretStr | None = None  # server-side only, never sent to a browser
+    GOOGLE_MAPS_BROWSER_KEY: str | None = None  # public by design (referrer-restricted)
+    ANTHROPIC_API_KEY: SecretStr | None = None
+    LLM_MODEL: str = "claude-haiku-5-5"
+    EXTERNAL_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1, le=30)
+    EXTERNAL_DAILY_CALL_CAP: int = Field(default=3000, ge=0)  # 0 = no external calls
+    EXTERNAL_APIS_ENABLED: bool = True
+
+    @field_validator("GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "ANTHROPIC_API_KEY", mode="before")
+    @classmethod
+    def _blank_key_is_none(cls, value):
+        if value is None:
+            return None
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if isinstance(raw, str) and not raw.strip():
+            return None
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("SECRET_KEY")
     @classmethod

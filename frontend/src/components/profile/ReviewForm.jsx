@@ -1,12 +1,13 @@
 "use client";
 
+import PlaceTitle from "@/components/places/PlaceTitle";
 import { useState } from "react";
 import { CircleCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { placeSubtitle } from "@/lib/places";
+import { placeName, placeSubtitle } from "@/lib/places";
 import { sanitizeText, validateReview } from "@/lib/validation";
 import StarRating from "./StarRating";
 
@@ -45,12 +46,12 @@ export default function ReviewForm({ place, onSubmit, onSkip }) {
     <form
       onSubmit={handleSubmit}
       noValidate
-      aria-label={`Review ${place.name}`}
+      aria-label={`Review ${placeName(place)}`}
       className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-7"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
         <div>
-          <h3 className="font-heading text-xl font-semibold">{place.name}</h3>
+          <h3 className="font-heading text-xl font-semibold"><PlaceTitle place={place} /></h3>
           <p className="text-sm text-muted-foreground">{placeSubtitle(place)}</p>
         </div>
         <Badge variant="soft">
@@ -61,7 +62,7 @@ export default function ReviewForm({ place, onSubmit, onSkip }) {
 
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm font-semibold">How was it?</legend>
-        <StarRating value={rating} onChange={setRating} label={`Rating for ${place.name}`} />
+        <StarRating value={rating} onChange={setRating} label={`Rating for ${placeName(place)}`} />
       </fieldset>
 
       <div className="flex flex-col gap-2">

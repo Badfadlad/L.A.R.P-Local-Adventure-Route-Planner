@@ -19,9 +19,10 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.routes import api_router
-from app.core.database import engine
+from app.core.database import SessionLocal, engine
 from app.core.migrations import check_database_is_current, is_in_memory_sqlite
 from app.core.settings import settings
+from app.services.place import clear_expired_google_coordinates
 
 logger = logging.getLogger("app.requests")
 # Print request logs to the console (where uvicorn prints its own output).
@@ -37,6 +38,8 @@ async def lifespan(app: FastAPI):
     # (Skipped for in-memory SQLite, which tests build with create_all.)
     if not is_in_memory_sqlite(settings.DATABASE_URL):
         check_database_is_current(engine)
+        with SessionLocal() as session:
+            clear_expired_google_coordinates(session)
     yield
 
 

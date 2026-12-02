@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import get_current_user, get_db
 from app.models import User
 from app.schemas.review import ReviewCreate, ReviewRead, ReviewUpdate
+from app.services import enrich
 from app.services import review as service
 
 router = APIRouter(prefix="/reviews", tags=["reviews"])
@@ -22,7 +23,7 @@ def list_reviews(place_id: int | None = None, db: Session = Depends(get_db)):
 
 @router.get("/mine", response_model=list[ReviewRead])
 def my_reviews(user_id: int = Depends(_user_id), db: Session = Depends(get_db)):
-    return service.list_reviews(db, user_id=user_id)
+    return enrich.enrich_items(service.list_reviews(db, user_id=user_id))
 
 
 @router.post("", response_model=ReviewRead, status_code=status.HTTP_201_CREATED)

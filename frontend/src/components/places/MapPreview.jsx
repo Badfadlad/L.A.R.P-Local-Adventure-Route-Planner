@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
+import { placeName } from "@/lib/places";
 
 /**
  * Lightweight map drawn with SVG (no map API key needed).
@@ -28,7 +29,8 @@ export default function MapPreview({ places = [], route = false, highlightId = n
 
   const { w: W, h: H } = size;
   const PAD = 36;
-  const points = places.filter((p) => p?.latitude != null && p?.longitude != null);
+  // Google-sourced places are never drawn on our own map (provider terms).
+  const points = places.filter((p) => p?.source !== "google" && p?.latitude != null && p?.longitude != null);
   const xy = projectPoints(points, W, H, PAD);
   const showAllLabels = !route && points.length <= 4;
 
@@ -36,7 +38,7 @@ export default function MapPreview({ places = [], route = false, highlightId = n
     label ??
     (points.length
       ? `Map with ${points.length} ${points.length === 1 ? "place" : "places"}${route ? " in route order" : ""}: ${points
-          .map((p) => p.name)
+          .map((p) => placeName(p))
           .join(", ")}`
       : "Map preview. No places to show yet.");
 
@@ -82,7 +84,7 @@ export default function MapPreview({ places = [], route = false, highlightId = n
           if (route) {
             return (
               <g key={`${place.id}-${i}`} transform={`translate(${x},${y})`}>
-                <title>{`${i + 1}. ${place.name}`}</title>
+                <title>{`${i + 1}. ${placeName(place)}`}</title>
                 <circle r="13" className="fill-brand stroke-white" strokeWidth="3" />
                 <text textAnchor="middle" dy="4.5" fontSize="12" fontWeight="700" fill="white">
                   {i + 1}
@@ -93,7 +95,7 @@ export default function MapPreview({ places = [], route = false, highlightId = n
           const active = highlightId === place.id;
           return (
             <g key={place.id} transform={`translate(${x},${y})`}>
-              <title>{place.name}</title>
+              <title>{placeName(place)}</title>
               <circle r={active ? 9 : 7} className="fill-brand stroke-white" strokeWidth="3" />
             </g>
           );
@@ -104,7 +106,7 @@ export default function MapPreview({ places = [], route = false, highlightId = n
           points.map((place, i) => {
             const active = highlightId === place.id;
             if (!active && !showAllLabels) return null;
-            const name = place.name.length > 22 ? `${place.name.slice(0, 21)}…` : place.name;
+            const name = placeName(place).length > 22 ? `${placeName(place).slice(0, 21)}…` : placeName(place);
             const w = name.length * 6.6 + 20;
             const { x, y } = xy[i];
             const left = Math.min(Math.max(x - w / 2, 4), W - w - 4);

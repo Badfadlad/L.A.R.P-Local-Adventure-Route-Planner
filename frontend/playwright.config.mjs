@@ -67,6 +67,12 @@ export default defineConfig({
       cwd: "../backend",
       env: {
         ...process.env,
+        // Never make paid calls from e2e, even when the repo-root .env has real keys
+        // (real environment variables beat .env files).
+        GOOGLE_MAPS_SERVER_KEY: "",
+        GOOGLE_MAPS_BROWSER_KEY: "",
+        ANTHROPIC_API_KEY: "",
+        EXTERNAL_APIS_ENABLED: "false",
         DATABASE_URL: "sqlite:///./e2e.db",
         SECRET_KEY: e2eSecretKey,
         CORS_ORIGINS: `http://localhost:${E2E_FRONTEND_PORT}`,

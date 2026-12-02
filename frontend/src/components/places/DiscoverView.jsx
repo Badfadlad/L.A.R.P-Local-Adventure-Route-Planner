@@ -9,11 +9,11 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { bookmarksApi, getErrorMessage, placesApi, tripsApi } from "@/api/api";
 import { useAuth } from "@/context/AuthContext";
-import { addPlaceToActiveTrip, getActiveTripId } from "@/lib/activeTrip";
-import { FILTER_CHIPS, chipsToParams, toggleChip } from "@/lib/places";
+import { ALREADY_IN_TRIP, addPlaceToActiveTrip, getActiveTripId } from "@/lib/activeTrip";
+import { FILTER_CHIPS, chipsToParams, placeName, toggleChip } from "@/lib/places";
 import { sanitizeSearch } from "@/lib/validation";
 import FilterChips from "./FilterChips";
-import MapPreview from "./MapPreview";
+import MapPanel from "@/components/maps/MapPanel";
 import PlaceCard from "./PlaceCard";
 
 const VALID_CHIPS = new Set(FILTER_CHIPS.map((c) => c.id));
@@ -68,7 +68,7 @@ export default function DiscoverView() {
     let cancelled = false;
     (async () => {
       try {
-        const { data } = await bookmarksApi.list();
+        const { data } = await bookmarksApi.list({ liveNames: false });
         if (!cancelled) setBookmarks(Object.fromEntries(data.map((b) => [b.place_id, b.id])));
       } catch {
         /* bookmarks are optional on this page */
@@ -101,9 +101,12 @@ export default function DiscoverView() {
     }
     setBusyId(place.id);
     try {
-      await addPlaceToActiveTrip(place);
+      const { alreadyInTrip } = await addPlaceToActiveTrip(place);
       setAddedIds((prev) => new Set(prev).add(place.id));
-      setStatus({ text: `${place.name} was added to your trip.`, tripLink: true });
+      setStatus({
+        text: alreadyInTrip ? ALREADY_IN_TRIP : `${placeName(place)} was added to your trip.`,
+        tripLink: true,
+      });
     } catch (err) {
       setStatus({ text: getErrorMessage(err, "Could not add that stop.") });
     } finally {
@@ -121,11 +124,11 @@ export default function DiscoverView() {
       if (existing) {
         await bookmarksApi.remove(existing);
         setBookmarks(({ [place.id]: _removed, ...rest }) => rest);
-        setStatus({ text: `Removed ${place.name} from your bookmarks.` });
+        setStatus({ text: `Removed ${placeName(place)} from your bookmarks.` });
       } else {
         const { data } = await bookmarksApi.create(place.id);
         setBookmarks((prev) => ({ ...prev, [place.id]: data.id }));
-        setStatus({ text: `Bookmarked ${place.name}.` });
+        setStatus({ text: `Bookmarked ${placeName(place)}.` });
       }
     } catch (err) {
       setStatus({ text: getErrorMessage(err, "Could not update your bookmark.") });
@@ -182,7 +185,7 @@ export default function DiscoverView() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
         {/* Map: a strip on top on mobile, a sticky panel on the right on desktop */}
         <div className="h-44 sm:h-64 lg:sticky lg:top-24 lg:order-2 lg:h-[32rem]">
-          <MapPreview places={places} highlightId={hoverId} />
+          <MapPanel places={places} mode="places" highlightId={hoverId} />
         </div>
 
         <section aria-labelledby="results-title" className="flex flex-col gap-3 lg:order-1">

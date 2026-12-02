@@ -1,18 +1,18 @@
 "use client";
 
-// Homepage from the Figma design (Part 4). The text box turns what you type
-// ("a relaxed Saturday under $80, parks and lunch") into Discover filters
-// and a trip budget. Arjay's TripList and PlaceList (Part 3) sit below it.
+// Homepage from the Figma design (Part 4). The text box sends what you type
+// ("a relaxed Saturday under $80, parks and lunch") to POST /recommendations and
+// shows the ranked places right below the form. Arjay's TripList and PlaceList (Part 3) sit below it.
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import PlaceList from "@/components/PlaceList";
 import TripList from "@/components/TripList";
-import { parsePlanPrompt } from "@/lib/places";
+import Recommendations from "@/components/home/Recommendations";
+import { getErrorMessage, recommendationsApi } from "@/api/api";
 import { setPendingBudget } from "@/lib/activeTrip";
 import { sanitizeText } from "@/lib/validation";
 
@@ -23,17 +23,33 @@ const QUICK_PICKS = [
 ];
 
 export default function Home() {
-  const router = useRouter();
   const [prompt, setPrompt] = useState("");
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const resultsRef = useRef(null);
 
-  function planMyDay(e) {
+  useEffect(() => {
+    if (result || error) resultsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [result, error]);
+
+  async function planMyDay(e) {
     e.preventDefault();
-    const { chips, budget } = parsePlanPrompt(sanitizeText(prompt, 300));
-    setPendingBudget(budget);
-    const params = new URLSearchParams();
-    if (chips.length) params.set("chips", chips.join(","));
-    if (budget) params.set("budget", String(budget));
-    router.push(`/discover${params.size ? `?${params}` : ""}`);
+    const clean = sanitizeText(prompt, 300);
+    if (!clean) return;
+    setLoading(true);
+    setError("");
+    try {
+      const { data } = await recommendationsApi.create(clean);
+      setResult(data);
+      // The budget you typed becomes the default for the next trip you start.
+      setPendingBudget(data.intent?.budget_total > 0 ? data.intent.budget_total : null);
+    } catch (err) {
+      setResult(null);
+      setError(getErrorMessage(err, "We couldn't get recommendations right now. Please try again."));
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -76,7 +92,7 @@ export default function Home() {
             className="mt-3 min-h-24 resize-none border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0 dark:bg-transparent"
           />
           <div className="mt-2 flex justify-end">
-            <Button type="submit" size="lg" className="h-11 rounded-full px-6 text-base">
+            <Button type="submit" size="lg" disabled={loading} className="h-11 rounded-full px-6 text-base">
               <Sparkles aria-hidden="true" />
               Plan my day
             </Button>
@@ -101,6 +117,10 @@ export default function Home() {
           spending in view
         </p>
       </section>
+
+      <div ref={resultsRef}>
+        <Recommendations result={result} loading={loading} error={error} />
+      </div>
 
       <section className="mx-auto flex w-full max-w-5xl flex-col items-center gap-10 px-4 py-14 sm:px-6">
         <TripList />

@@ -8,9 +8,11 @@ import { cn } from "cn";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import MapPreview from "@/components/places/MapPreview";
-import { getErrorMessage, placesApi, tripsApi } from "@/api/api";
-import { withPlaceDetails } from "@/lib/places";
+import MapPanel from "@/components/maps/MapPanel";
+import LegSource from "./LegSource";
+import { getErrorMessage, tripsApi } from "@/api/api";
+import { getMapsConfig } from "@/lib/googleMaps";
+import { placeName } from "@/lib/places";
 import { getActiveTripId, setActiveTripId } from "@/lib/activeTrip";
 import { formatTripDate } from "@/lib/dates";
 import {
@@ -22,7 +24,7 @@ import {
   moveItem,
   optimizeOrder,
   parseTime,
-  routeTotals,
+  routeFromTrip,
 } from "@/lib/route";
 import BudgetCard from "./BudgetCard";
 import DaySchedule from "./DaySchedule";
@@ -31,6 +33,8 @@ import TravelDetails from "./TravelDetails";
 import TravelModeTabs from "./TravelModeTabs";
 import TripDetailsDialog from "./TripDetailsDialog";
 import TripSummaryCard from "./TripSummaryCard";
+
+const REAL_ROUTES_UNAVAILABLE = "Real routes unavailable — showing estimates";
 
 export default function RouteBuilder() {
   const router = useRouter();
@@ -44,13 +48,32 @@ export default function RouteBuilder() {
   const [status, setStatus] = useState("");
   const [dialog, setDialog] = useState(null); // "details" | "save" | null
   const [dragIndex, setDragIndex] = useState(null);
-  const [allPlaces, setAllPlaces] = useState([]); // for coordinates (see withPlaceDetails)
+  const [route, setRoute] = useState(null); // the backend's estimate: legs, totals, budget numbers
+  const [routing, setRouting] = useState(false); // "Show real routes" is running
+  // "Show real routes" only makes sense with a Maps key (none when there is no key or external APIs are off).
+  const [realRoutesAvailable, setRealRoutesAvailable] = useState(false);
+  const [realRoutesFailed, setRealRoutesFailed] = useState(false); // the last request came back estimated only
 
   useEffect(() => {
-    placesApi
-      .list({ limit: 100 })
-      .then((res) => setAllPlaces(res.data))
+    let cancelled = false;
+    getMapsConfig()
+      .then((config) => !cancelled && setRealRoutesAvailable(Boolean(config?.maps_browser_key)))
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /** Ask the backend to estimate the route (it also stores the transport cost). */
+  const fetchRoute = useCallback(async (id) => {
+    try {
+      const { data } = await tripsApi.computeRoute(id);
+      setRoute(data);
+      setRealRoutesFailed(false);
+    } catch (err) {
+      setRoute(null);
+      setError(getErrorMessage(err, "Could not estimate the route."));
+    }
   }, []);
 
   const load = useCallback(async () => {
@@ -63,14 +86,19 @@ export default function RouteBuilder() {
     try {
       const { data } = await tripsApi.get(id);
       setTrip(data);
-      if (data.status === "planned") setActiveTripId(data.id);
+      setRoute(routeFromTrip(data));
+      if (data.status === "planned") {
+        setActiveTripId(data.id);
+        // Ask the backend to estimate only when nothing is stored yet; completed trips are history.
+        if (!data.transport_cost_saved) await fetchRoute(data.id);
+      }
     } catch (err) {
       if (!requestedId) setActiveTripId(null);
       setError(getErrorMessage(err, "Could not load your trip."));
     } finally {
       setLoading(false);
     }
-  }, [requestedId]);
+  }, [requestedId, fetchRoute]);
 
   useEffect(() => {
     // Wait a tick so the state updates happen in load()'s callbacks, not during the effect itself.
@@ -78,26 +106,72 @@ export default function RouteBuilder() {
     return () => clearTimeout(timer);
   }, [load]);
 
-  const stops = useMemo(() => withPlaceDetails(trip?.stops ?? [], allPlaces), [trip, allPlaces]);
+  const stops = useMemo(() => trip?.stops ?? [], [trip]);
   const mode = trip?.transport_mode ?? "walking";
   const modeLabel = TRAVEL_MODES.find((m) => m.id === mode)?.label ?? "Walking";
   const places = stops.map((s) => s.place);
-  const totals = useMemo(() => routeTotals(places, mode), [places, mode]);
+  const totals = { minutes: route?.total_minutes ?? 0, miles: route?.total_miles ?? 0 };
   const schedule = useMemo(
-    () => buildSchedule(stops, { startTime: trip?.start_time, mode }),
-    [stops, trip?.start_time, mode]
+    () => buildSchedule(stops, { startTime: trip?.start_time, legs: route?.legs ?? [] }),
+    [stops, trip?.start_time, route]
   );
-  const budget = useMemo(() => buildBudget(stops, { budget: trip?.budget, mode }), [stops, trip?.budget, mode]);
+  // Money comes from the backend: the route estimate, or the trip itself until that arrives.
+  const budget = useMemo(
+    () =>
+      buildBudget(stops, {
+        budget: trip?.budget,
+        stopsTotal: route?.stops_total ?? trip?.stops_total,
+        transportCost: route?.transport_cost ?? trip?.transport_cost,
+        total: route?.estimated_total ?? trip?.estimated_total,
+        remaining: route ? route.remaining_budget : trip?.remaining_budget,
+      }),
+    [stops, trip, route]
+  );
   const readOnly = trip?.status === "completed";
+
+  /** Drop the Google lines (and their "real route" label) while keeping the numbers on screen. */
+  function clearRouteLines() {
+    setRoute((current) =>
+      current
+        ? {
+            ...current,
+            route_source: "estimate",
+            route_label: undefined,
+            transit_note: null,
+            legs: current.legs.map((leg) => (leg.source === "google" ? { ...leg, source: "estimate", encoded_polyline: null } : leg)),
+          }
+        : current
+    );
+  }
+
+  /** "Show real routes": ask Google (through our backend) for the real route of every leg. */
+  async function showRealRoutes() {
+    setRouting(true);
+    setError("");
+    try {
+      const { data } = await tripsApi.computeRoute(trip.id);
+      setRoute(data);
+      const failed = data.route_source === "estimate";
+      setRealRoutesFailed(failed);
+      setStatus(failed ? REAL_ROUTES_UNAVAILABLE : (data.route_label ?? "Route updated."));
+    } catch (err) {
+      setError(getErrorMessage(err, "Could not get real routes right now. Your estimate is unchanged."));
+    } finally {
+      setRouting(false);
+    }
+  }
 
   /** Run an API change, then reload the trip. Shows errors in one place. */
   async function mutate(action, successText) {
+    clearRouteLines(); // the old lines no longer match the stops or the travel mode
     setSaving(true);
     setError("");
     try {
       await action();
       const { data } = await tripsApi.get(trip.id);
       setTrip(data);
+      setRoute(routeFromTrip(data));
+      if (data.status === "planned") await fetchRoute(trip.id);
       if (successText) setStatus(successText);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -112,9 +186,9 @@ export default function RouteBuilder() {
     return mutate(() => tripsApi.reorderStops(trip.id, newOrder.map((s) => s.id)), text);
   }
 
-  const onMove = (from, to) => reorder(moveItem(stops, from, to), `Moved ${stops[from].place.name}.`);
+  const onMove = (from, to) => reorder(moveItem(stops, from, to), `Moved ${placeName(stops[from].place)}.`);
   const onRemove = (stop) =>
-    mutate(() => tripsApi.removeStop(trip.id, stop.id), `Removed ${stop.place.name} from your trip.`);
+    mutate(() => tripsApi.removeStop(trip.id, stop.id), `Removed ${placeName(stop.place)} from your trip.`);
   const onMode = (newMode) =>
     mutate(() => tripsApi.update(trip.id, { transport_mode: newMode }), `Travel mode set to ${newMode}.`);
   const onOptimize = () => {
@@ -135,6 +209,7 @@ export default function RouteBuilder() {
         setActiveTripId(null); // the next "Add Stop" starts a new trip
         router.push("/trips?saved=1");
       } else {
+        setRoute(routeFromTrip(data)); // the budget changed, so its numbers did too
         setStatus("Trip details saved.");
       }
     } catch (err) {
@@ -251,6 +326,7 @@ export default function RouteBuilder() {
                     {i > 0 && schedule[i].legBefore && (
                       <p className="my-1 ml-2.5 border-l-2 border-dashed border-border pl-5 text-xs text-muted-foreground">
                         {formatDuration(schedule[i].legBefore.minutes)} · {schedule[i].legBefore.miles} mi
+                        <LegSource leg={schedule[i].legBefore} />
                       </p>
                     )}
                     <StopCard
@@ -299,7 +375,7 @@ export default function RouteBuilder() {
           <CardContent className="space-y-4">
             <TravelModeTabs value={mode} onChange={onMode} disabled={saving || readOnly} />
             <div className="h-64 sm:h-80 lg:h-[26rem]">
-              <MapPreview places={places} route />
+              <MapPanel places={places} mode="route" routeLegs={route?.legs} />
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="flex items-center gap-1.5 font-semibold text-brand">
@@ -309,6 +385,21 @@ export default function RouteBuilder() {
               <span className="font-semibold">{totals.miles} miles</span>
               {finish != null && <span className="text-muted-foreground">Finish around {formatClock(finish)}</span>}
             </div>
+            {realRoutesFailed ? (
+              <p className="text-xs text-muted-foreground">{REAL_ROUTES_UNAVAILABLE}</p>
+            ) : (
+              route?.route_label && (
+                <p className="text-xs text-muted-foreground">
+                  {route.route_label}
+                  {route.transit_note ? ` · ${route.transit_note}` : ""}
+                </p>
+              )
+            )}
+            {!readOnly && realRoutesAvailable && stops.length >= 2 && (
+              <Button variant="outline" className="w-full" onClick={showRealRoutes} disabled={routing || saving}>
+                {routing ? "Getting real routes..." : "Show real routes"}
+              </Button>
+            )}
           </CardContent>
         </Card>
 

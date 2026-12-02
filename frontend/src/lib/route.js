@@ -1,9 +1,10 @@
+import { placeName } from "@/lib/places";
+
 /**
- * Route math for the Route Builder (distance, travel time, schedule, budget).
+ * Route helpers for the Route Builder: time formatting, the day schedule, reordering.
  *
- * The backend stores places with latitude/longitude but has no maps API, so
- * we estimate everything here from straight-line distance. All functions are
- * pure (no React, no network), which makes them easy to unit test.
+ * Distances, travel times and costs are estimated by the backend (POST /trips/{id}/route);
+ * nothing here calculates money. All functions are pure (no React, no network).
  */
 
 export const TRAVEL_MODES = [
@@ -13,16 +14,6 @@ export const TRAVEL_MODES = [
   { id: "transit", label: "Transit" },
 ];
 
-// Average city speeds in miles per hour, plus a fixed wait for transit.
-const MODE_SPEED_MPH = { walking: 3, biking: 10, driving: 22, transit: 12 };
-const TRANSIT_WAIT_MIN = 6;
-// Streets aren't straight lines: real routes are ~30% longer.
-const ROAD_FACTOR = 1.3;
-
-export const TRANSIT_FARE = 2.5; // San Diego MTS single ride
-export const TRANSIT_DAY_PASS = 6;
-export const FUEL_PER_MILE = 0.2;
-export const PARKING_PER_STOP = 2.5;
 export const DEFAULT_STOP_MINUTES = 60;
 
 /** Straight-line distance between two {latitude, longitude} points, in miles. */
@@ -38,38 +29,6 @@ export function haversineMiles(a, b) {
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
-}
-
-/** One leg between two places: { miles, minutes, cost } for a travel mode. */
-export function legBetween(from, to, mode = "walking") {
-  const miles = round1(haversineMiles(from, to) * ROAD_FACTOR);
-  const speed = MODE_SPEED_MPH[mode] ?? MODE_SPEED_MPH.walking;
-  let minutes = Math.max(1, Math.round((miles / speed) * 60));
-  if (mode === "transit") minutes += TRANSIT_WAIT_MIN;
-  if (miles === 0) minutes = 0;
-
-  let cost = 0;
-  if (mode === "transit" && miles > 0) cost = TRANSIT_FARE;
-  if (mode === "driving") cost = round2(miles * FUEL_PER_MILE + PARKING_PER_STOP);
-  return { miles, minutes, cost };
-}
-
-/**
- * Totals for a whole route.
- * `places` is the stops' places in order. Returns
- * { legs, miles, minutes, transportCost }.
- */
-export function routeTotals(places, mode = "walking") {
-  const legs = [];
-  for (let i = 1; i < places.length; i++) {
-    legs.push(legBetween(places[i - 1], places[i], mode));
-  }
-  const miles = round1(legs.reduce((sum, l) => sum + l.miles, 0));
-  const minutes = legs.reduce((sum, l) => sum + l.minutes, 0);
-  let transportCost = round2(legs.reduce((sum, l) => sum + l.cost, 0));
-  // Transit: never pay more than a day pass.
-  if (mode === "transit") transportCost = Math.min(transportCost, TRANSIT_DAY_PASS);
-  return { legs, miles, minutes, transportCost };
 }
 
 /** "09:30:00" or "09:30" -> minutes after midnight. Returns null if empty/invalid. */
@@ -111,36 +70,40 @@ export function formatDuration(minutes) {
  * Day schedule: when you arrive at and leave each stop.
  * A stop's own arrival_time wins if it's later than when you could get there.
  */
-export function buildSchedule(stops, { startTime = "09:00", mode = "walking" } = {}) {
+export function buildSchedule(stops, { startTime = "09:00", legs = [] } = {}) {
   let clock = parseTime(startTime) ?? 9 * 60;
-  const { legs } = routeTotals(stops.map((s) => s.place), mode);
 
   return stops.map((stop, i) => {
-    if (i > 0) clock += legs[i - 1].minutes;
+    const legBefore = i > 0 ? (legs[i - 1] ?? null) : null;
+    if (legBefore) clock += legBefore.minutes;
     const planned = parseTime(stop.arrival_time);
     const arrive = planned != null && planned > clock ? planned : clock;
-    const duration = stop.duration_minutes || DEFAULT_STOP_MINUTES;
+    const duration = stop.duration_minutes || stop.place?.typical_duration_minutes || DEFAULT_STOP_MINUTES;
     const depart = arrive + duration;
     clock = depart;
-    return { stopId: stop.id, arrive, depart, duration, legBefore: i > 0 ? legs[i - 1] : null };
+    return { stopId: stop.id, arrive, depart, duration, legBefore };
   });
 }
 
 /**
- * Budget card numbers.
+ * Budget card numbers. The backend does all the math (stops + estimated transport);
+ * this only shapes its numbers for the card.
  * Returns { items, stopsTotal, transportCost, total, budget, remaining }.
  */
-export function buildBudget(stops, { budget = null, mode = "walking" } = {}) {
+export function buildBudget(stops, { budget = null, stopsTotal = 0, transportCost = 0, total = 0, remaining = null } = {}) {
   const items = stops.map((s) => ({
     id: s.id,
-    name: s.place?.name ?? "Stop",
+    name: placeName(s.place) || "Stop",
     cost: Number(s.cost ?? s.estimated_cost ?? s.place?.estimated_cost ?? 0),
   }));
-  const stopsTotal = round2(items.reduce((sum, it) => sum + it.cost, 0));
-  const { transportCost } = routeTotals(stops.map((s) => s.place), mode);
-  const total = round2(stopsTotal + transportCost);
-  const remaining = budget == null ? null : round2(Number(budget) - total);
-  return { items, stopsTotal, transportCost, total, budget: budget == null ? null : Number(budget), remaining };
+  return {
+    items,
+    stopsTotal: Number(stopsTotal),
+    transportCost: Number(transportCost),
+    total: Number(total),
+    budget: budget == null ? null : Number(budget),
+    remaining: remaining == null ? null : Number(remaining),
+  };
 }
 
 /** Move one item in an array from index `from` to index `to` (returns a new array). */
@@ -171,9 +134,22 @@ export function optimizeOrder(stops) {
   return ordered;
 }
 
-function round1(n) {
-  return Math.round(n * 10) / 10;
-}
-function round2(n) {
-  return Math.round(n * 100) / 100;
+/**
+ * The same shape as the POST /trips/{id}/route response, built from a trip detail
+ * (which carries display-only estimate legs and the budget numbers), so a page can
+ * render without asking the backend to estimate again.
+ */
+export function routeFromTrip(trip) {
+  const legs = trip.legs ?? [];
+  return {
+    legs,
+    total_miles: Math.round(legs.reduce((sum, l) => sum + l.miles, 0) * 10) / 10,
+    total_minutes: legs.reduce((sum, l) => sum + l.minutes, 0),
+    transport_cost: trip.transport_cost,
+    stops_total: trip.stops_total,
+    estimated_total: trip.estimated_total,
+    remaining_budget: trip.remaining_budget,
+    source: "estimate",
+    estimated: true,
+  };
 }
