@@ -73,6 +73,7 @@ export const tripsApi = {
   get: (tripId) => api.get(`/trips/${tripId}`),
   create: (trip) => api.post("/trips", trip),
   update: (tripId, trip) => api.patch(`/trips/${tripId}`, trip),
+  computeRoute: (tripId) => api.post(`/trips/${tripId}/route`),
   remove: (tripId) => api.delete(`/trips/${tripId}`),
   complete: (tripId) => api.post(`/trips/${tripId}/complete`),
   addStop: (tripId, stop) => api.post(`/trips/${tripId}/stops`, stop),

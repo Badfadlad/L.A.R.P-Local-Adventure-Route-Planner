@@ -171,3 +171,26 @@ test("without completed trips the review section explains how to get started", a
   expect(await screen.findByText(/mark a trip as completed/i)).toBeInTheDocument();
   expect(tripsApi.get).not.toHaveBeenCalled();
 });
+
+test("a bookmarked place that is already a stop says so and is marked as added", async () => {
+  mockData();
+  tripsApi.create.mockResolvedValue({ data: { id: 9 } });
+  tripsApi.addStop.mockRejectedValue({ response: { status: 409, data: { detail: "Already in your trip" } } });
+  mockSearch = "tab=bookmarks";
+  render(<ProfileView />);
+  await userEvent.click(await screen.findByRole("button", { name: "Add Balboa Park to your trip" }));
+  expect(await screen.findByText("Already in your trip")).toBeInTheDocument();
+  expect(screen.queryByText(/was added to your trip/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Balboa Park is in your trip" })).toBeDisabled();
+});
+
+test("other errors when adding to the trip still show the real message", async () => {
+  mockData();
+  tripsApi.create.mockResolvedValue({ data: { id: 9 } });
+  tripsApi.addStop.mockRejectedValue(new Error("Trip is full"));
+  mockSearch = "tab=bookmarks";
+  render(<ProfileView />);
+  await userEvent.click(await screen.findByRole("button", { name: "Add Balboa Park to your trip" }));
+  expect(await screen.findByText("Trip is full")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add Balboa Park to your trip" })).toBeEnabled();
+});

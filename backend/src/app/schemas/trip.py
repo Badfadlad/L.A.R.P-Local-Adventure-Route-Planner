@@ -30,6 +30,7 @@ class TripStopCreate(TripStopBase):
 
 
 class TripStopUpdate(BaseModel):
+    place_id: int | None = None
     position: int | None = Field(default=None, ge=1)
     arrival_time: time | None = None
     duration_minutes: int | None = Field(default=None, gt=0)
@@ -51,6 +52,33 @@ class TripStopReorder(BaseModel):
     """'Drag to reorder your day': the stop ids in their new order."""
 
     stop_ids: list[int] = Field(min_length=1)
+
+
+class RouteLeg(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    from_stop_id: int
+    to_stop_id: int
+    mode: TransportMode
+    miles: float
+    minutes: int
+    cost: float
+    missing_coordinates: bool = False
+    source: str = "estimate"
+
+
+class RouteRead(BaseModel):
+    """POST /trips/{id}/route: legs and the budget numbers (all estimates)."""
+
+    legs: list[RouteLeg]
+    total_miles: float
+    total_minutes: int
+    transport_cost: float
+    stops_total: float
+    estimated_total: float
+    remaining_budget: float | None = None
+    source: str = "estimate"
+    estimated: bool = True
 
 
 # ---------------------------------------------------------------- Trips
@@ -91,7 +119,13 @@ class TripSummary(TripBase):
     user_id: int
     status: TripStatus
     stop_count: int
+    # estimated_total = stops_total + transport_cost (the single source of truth)
+    stops_total: float
+    transport_cost: float = Field(validation_alias="estimated_transport_cost")
+    transport_estimated: bool = True  # transport is always an estimate
+    transport_cost_saved: bool = False  # a stored transport cost exists (no POST /route needed)
     estimated_total: float
+    remaining_budget: float | None = None
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None = None
@@ -101,5 +135,6 @@ class TripRead(TripSummary):
     """Full itinerary overview: stops in order, cost estimate, budget and rating."""
 
     stops: list[TripStopRead] = Field(default_factory=list)
-    remaining_budget: float | None = None
+    # Display-only estimate (not stored): lets the page render without a POST /route.
+    legs: list[RouteLeg] = Field(default_factory=list, validation_alias="route_legs")
     overall_rating: float | None = None

@@ -8,7 +8,8 @@ import TripSummaryCard from "@/components/route/TripSummaryCard";
 import DaySchedule from "@/components/route/DaySchedule";
 import BookmarkCard from "@/components/profile/BookmarkCard";
 import TripCard from "@/components/trips/TripCard";
-import { buildSchedule } from "@/lib/route";
+import BudgetCard from "@/components/route/BudgetCard";
+import { buildBudget, buildSchedule } from "@/lib/route";
 import { balboa, coffee, prado, stops, trip } from "@/stories/fixtures";
 
 let mockAuth = {};
@@ -122,7 +123,11 @@ describe("TripSummaryCard", () => {
 
 describe("TravelDetails", () => {
   const list = [coffee, balboa, prado].map((place, i) => ({ id: i, place, cost: place.estimated_cost }));
-  const schedule = buildSchedule(list, { startTime: "09:00", mode: "walking" });
+  const legs = [
+    { minutes: 114, miles: 5.7, cost: 0 },
+    { minutes: 10, miles: 0.5, cost: 0 },
+  ];
+  const schedule = buildSchedule(list, { startTime: "09:00", legs });
 
   test("asks for at least two stops", () => {
     render(<TravelDetails stops={[list[0]]} schedule={schedule.slice(0, 1)} mode="walking" modeLabel="Walking" onModeChange={jest.fn()} />);
@@ -137,13 +142,19 @@ describe("TravelDetails", () => {
     await userEvent.click(screen.getByRole("radio", { name: /transit/i }));
     expect(onModeChange).toHaveBeenCalledWith("transit");
   });
+
+  test("does not crash while the route estimate has not arrived", () => {
+    const noLegs = buildSchedule(list, { startTime: "09:00" });
+    render(<TravelDetails stops={list} schedule={noLegs} mode="walking" modeLabel="Walking" onModeChange={jest.fn()} />);
+    expect(screen.getAllByText(/^Walking 0 min · 0 mi$/, { selector: "p" })).toHaveLength(2);
+  });
 });
 
 describe("DaySchedule", () => {
   test("Export opens the print dialog", async () => {
     const print = jest.spyOn(window, "print").mockImplementation(() => {});
     const list = [coffee, balboa].map((place, i) => ({ id: i, place, cost: place.estimated_cost }));
-    render(<DaySchedule stops={list} schedule={buildSchedule(list, { startTime: "09:00", mode: "walking" })} />);
+    render(<DaySchedule stops={list} schedule={buildSchedule(list, { startTime: "09:00" })} />);
     await userEvent.click(screen.getByRole("button", { name: /export/i }));
     expect(print).toHaveBeenCalledTimes(1);
   });
@@ -193,4 +204,21 @@ describe("TripCard", () => {
 // keep the shared fixture list referenced so a rename there is caught here
 test("fixtures export the stop list used by stories", () => {
   expect(stops).toHaveLength(3);
+});
+
+describe("BudgetCard transport line", () => {
+  test("labels transportation as an estimate and shows the backend's numbers", () => {
+    const budget = buildBudget([{ id: 1, place: { name: "The Prado" }, cost: 32 }], {
+      budget: 100,
+      stopsTotal: 32,
+      transportCost: 7.5,
+      total: 39.5,
+      remaining: 60.5,
+    });
+    render(<BudgetCard budget={budget} modeLabel="Driving" />);
+    expect(screen.getByText(/Transportation/)).toHaveTextContent("Transportation (driving, estimated)");
+    expect(screen.getByText("$7.50")).toBeInTheDocument();
+    expect(screen.getByText("$39.50")).toBeInTheDocument();
+    expect(screen.getByText("$60.50")).toBeInTheDocument();
+  });
 });

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { bookmarksApi, getErrorMessage, reviewsApi, tripsApi, usersApi } from "@/api/api";
-import { addPlaceToActiveTrip } from "@/lib/activeTrip";
+import { ALREADY_IN_TRIP, addPlaceToActiveTrip } from "@/lib/activeTrip";
 import { formatTripDate } from "@/lib/dates";
 import { placeSubtitle } from "@/lib/places";
 import TripCard from "@/components/trips/TripCard";
@@ -35,6 +35,7 @@ export default function ProfileView() {
   const [editing, setEditing] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [skipped, setSkipped] = useState([]); // place ids skipped this visit
+  const [addedIds, setAddedIds] = useState([]); // bookmarked places already in the active trip
 
   const load = useCallback(async () => {
     try {
@@ -92,8 +93,9 @@ export default function ProfileView() {
   async function addToTrip(place) {
     setBusyId(place.id);
     try {
-      await addPlaceToActiveTrip(place);
-      setStatus(`${place.name} was added to your trip.`);
+      const { alreadyInTrip } = await addPlaceToActiveTrip(place);
+      setAddedIds((ids) => (ids.includes(place.id) ? ids : [...ids, place.id]));
+      setStatus(alreadyInTrip ? ALREADY_IN_TRIP : `${place.name} was added to your trip.`);
     } catch (err) {
       setStatus(getErrorMessage(err, "Could not add that place."));
     } finally {
@@ -244,6 +246,7 @@ export default function ProfileView() {
                       onAddToTrip={addToTrip}
                       onRemove={removeBookmark}
                       busy={busyId === b.place.id}
+                      added={addedIds.includes(b.place.id)}
                     />
                   ))}
                 </div>

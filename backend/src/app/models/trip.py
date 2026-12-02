@@ -40,6 +40,8 @@ class Trip(Base):
     )
     # The user's spending limit for the day (the "Total budget" box in the route builder)
     budget: Mapped[float | None] = mapped_column(Float)
+    # Stored transport estimate from POST /trips/{id}/route; NULL = not computed (or invalidated).
+    transport_cost: Mapped[float | None] = mapped_column(Float)
 
     status: Mapped[TripStatus] = mapped_column(_enum(TripStatus), default=TripStatus.PLANNED, index=True, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -61,9 +63,44 @@ class Trip(Base):
         return len(self.stops)
 
     @property
-    def estimated_total(self) -> float:
-        """Total predicted cost = sum of each stop's cost."""
+    def stops_total(self) -> float:
+        """Sum of each stop's cost (the override if set, else the place's estimate)."""
         return round(sum(stop.cost for stop in self.stops), 2)
+
+    @property
+    def estimated_transport_cost(self) -> float:
+        """The stored transport cost, or an on-the-fly estimate (no external calls)."""
+        if self.transport_cost is not None:
+            return self.transport_cost
+        return self.compute_legs()[1]
+
+    @property
+    def transport_cost_saved(self) -> bool:
+        """True when a transport cost is stored (so the page needn't ask for a new estimate)."""
+        return self.transport_cost is not None
+
+    @property
+    def transport_estimated(self) -> bool:
+        return True  # our fare model is always an estimate
+
+    @property
+    def route_legs(self):
+        """Estimated legs for display only (nothing is stored)."""
+        return self.compute_legs()[0]
+
+    def compute_legs(self):
+        """(legs, transport_cost) from the stops' coordinates and transport mode."""
+        from app.integrations.routes_estimate import EstimateRoutesProvider, Point, transport_cost
+
+        points = [Point(s.id, s.place.latitude, s.place.longitude) for s in self.stops]
+        mode = self.transport_mode.value
+        legs = EstimateRoutesProvider().compute_legs(points, mode)
+        return legs, transport_cost(legs, mode)
+
+    @property
+    def estimated_total(self) -> float:
+        """Stops plus transport: the single source of truth for a trip's cost."""
+        return round(self.stops_total + self.estimated_transport_cost, 2)
 
     @property
     def remaining_budget(self) -> float | None:

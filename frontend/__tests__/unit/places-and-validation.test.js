@@ -5,7 +5,6 @@ import {
   placeImage,
   placeSubtitle,
   toggleChip,
-  withPlaceDetails,
 } from "@/lib/places";
 import { sanitizeSearch, sanitizeText, validateProfile, validateReview, validateTrip } from "@/lib/validation";
 import { formatTripDate } from "@/lib/dates";
@@ -48,14 +47,6 @@ describe("places helpers", () => {
     expect(placeImage({ name: "X", image_url: "https://example.com/a.jpg" })).toBe("https://example.com/a.jpg");
     expect(placeImage({ name: "X", image_url: "javascript:alert(1)" })).toBeNull();
     expect(placeImage({ name: "Balboa Park" })).toBe("/images/places/balboa-park.jpg");
-  });
-
-  test("withPlaceDetails adds coordinates to trip stops", () => {
-    const stops = [{ id: 1, place: { id: 7, name: "Balboa Park" } }];
-    const all = [{ id: 7, name: "Balboa Park", latitude: 32.7, longitude: -117.1, typical_duration_minutes: 120 }];
-    const [filled] = withPlaceDetails(stops, all);
-    expect(filled.place.latitude).toBe(32.7);
-    expect(filled.duration_minutes).toBe(120);
   });
 });
 

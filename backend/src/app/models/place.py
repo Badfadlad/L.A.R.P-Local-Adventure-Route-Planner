@@ -6,7 +6,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, Float, Integer, String, Text
+from sqlalchemy import CheckConstraint, DateTime, Enum, Float, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -19,9 +19,27 @@ class Place(Base):
     (restaurants, parks, shops, viewpoints...)."""
 
     __tablename__ = "places"
+    __table_args__ = (
+        UniqueConstraint("google_place_id", name="uq_places_google_place_id"),
+        CheckConstraint("source IN ('local', 'google')", name="ck_places_source"),
+        CheckConstraint(
+            "source <> 'local' OR (name IS NOT NULL AND city IS NOT NULL)", name="ck_places_local_has_name"
+        ),
+        CheckConstraint("source <> 'google' OR google_place_id IS NOT NULL", name="ck_places_google_has_id"),
+        # Google data rule: a google row stores no Google-provided content.
+        CheckConstraint(
+            "source <> 'google' OR (name IS NULL AND address IS NULL AND description IS NULL "
+            "AND image_url IS NULL AND neighborhood IS NULL)",
+            name="ck_places_google_no_content",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    name: Mapped[str] = mapped_column(String(150), index=True, nullable=False)
+    # name and city are NULL for source='google' rows (we never store Google's text).
+    name: Mapped[str | None] = mapped_column(String(150), index=True, nullable=True)
+    source: Mapped[str] = mapped_column(String(16), default="local", server_default="local", nullable=False)
+    google_place_id: Mapped[str | None] = mapped_column(String(255))
+    provider_refreshed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     category: Mapped[PlaceCategory] = mapped_column(
         Enum(PlaceCategory, values_callable=lambda e: [m.value for m in e]), index=True, nullable=False
     )
@@ -31,7 +49,7 @@ class Place(Base):
     # Location - used for search by neighborhood/city and for route building
     address: Mapped[str | None] = mapped_column(String(255))
     neighborhood: Mapped[str | None] = mapped_column(String(100), index=True)
-    city: Mapped[str] = mapped_column(String(100), index=True, nullable=False)
+    city: Mapped[str | None] = mapped_column(String(100), index=True, nullable=True)
     latitude: Mapped[float | None] = mapped_column(Float)
     longitude: Mapped[float | None] = mapped_column(Float)
 

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { placeSubtitle } from "@/lib/places";
 
 /** Bookmarked place: name, type, area, with "Add to Trip" and remove. */
-export default function BookmarkCard({ bookmark, onAddToTrip, onRemove, busy }) {
+export default function BookmarkCard({ bookmark, onAddToTrip, onRemove, busy, added = false }) {
   const place = bookmark.place;
   return (
     <article className="flex items-center gap-3 rounded-2xl border border-border bg-card p-4">
@@ -24,10 +24,10 @@ export default function BookmarkCard({ bookmark, onAddToTrip, onRemove, busy }) 
         <Button
           variant="secondary"
           size="sm"
-          disabled={busy}
+          disabled={busy || added}
           onClick={() => onAddToTrip(place)}
           className="bg-brand-soft text-brand"
-          aria-label={`Add ${place.name} to your trip`}
+          aria-label={added ? `${place.name} is in your trip` : `Add ${place.name} to your trip`}
         >
           <Plus aria-hidden="true" />
           <span className="hidden sm:inline">Add to Trip</span>

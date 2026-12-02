@@ -9,8 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import MapPreview from "@/components/places/MapPreview";
-import { getErrorMessage, placesApi, tripsApi } from "@/api/api";
-import { withPlaceDetails } from "@/lib/places";
+import { getErrorMessage, tripsApi } from "@/api/api";
 import { getActiveTripId, setActiveTripId } from "@/lib/activeTrip";
 import { formatTripDate } from "@/lib/dates";
 import {
@@ -22,7 +21,7 @@ import {
   moveItem,
   optimizeOrder,
   parseTime,
-  routeTotals,
+  routeFromTrip,
 } from "@/lib/route";
 import BudgetCard from "./BudgetCard";
 import DaySchedule from "./DaySchedule";
@@ -44,13 +43,17 @@ export default function RouteBuilder() {
   const [status, setStatus] = useState("");
   const [dialog, setDialog] = useState(null); // "details" | "save" | null
   const [dragIndex, setDragIndex] = useState(null);
-  const [allPlaces, setAllPlaces] = useState([]); // for coordinates (see withPlaceDetails)
+  const [route, setRoute] = useState(null); // the backend's estimate: legs, totals, budget numbers
 
-  useEffect(() => {
-    placesApi
-      .list({ limit: 100 })
-      .then((res) => setAllPlaces(res.data))
-      .catch(() => {});
+  /** Ask the backend to estimate the route (it also stores the transport cost). */
+  const fetchRoute = useCallback(async (id) => {
+    try {
+      const { data } = await tripsApi.computeRoute(id);
+      setRoute(data);
+    } catch (err) {
+      setRoute(null);
+      setError(getErrorMessage(err, "Could not estimate the route."));
+    }
   }, []);
 
   const load = useCallback(async () => {
@@ -63,14 +66,19 @@ export default function RouteBuilder() {
     try {
       const { data } = await tripsApi.get(id);
       setTrip(data);
-      if (data.status === "planned") setActiveTripId(data.id);
+      setRoute(routeFromTrip(data));
+      if (data.status === "planned") {
+        setActiveTripId(data.id);
+        // Ask the backend to estimate only when nothing is stored yet; completed trips are history.
+        if (!data.transport_cost_saved) await fetchRoute(data.id);
+      }
     } catch (err) {
       if (!requestedId) setActiveTripId(null);
       setError(getErrorMessage(err, "Could not load your trip."));
     } finally {
       setLoading(false);
     }
-  }, [requestedId]);
+  }, [requestedId, fetchRoute]);
 
   useEffect(() => {
     // Wait a tick so the state updates happen in load()'s callbacks, not during the effect itself.
@@ -78,16 +86,27 @@ export default function RouteBuilder() {
     return () => clearTimeout(timer);
   }, [load]);
 
-  const stops = useMemo(() => withPlaceDetails(trip?.stops ?? [], allPlaces), [trip, allPlaces]);
+  const stops = useMemo(() => trip?.stops ?? [], [trip]);
   const mode = trip?.transport_mode ?? "walking";
   const modeLabel = TRAVEL_MODES.find((m) => m.id === mode)?.label ?? "Walking";
   const places = stops.map((s) => s.place);
-  const totals = useMemo(() => routeTotals(places, mode), [places, mode]);
+  const totals = { minutes: route?.total_minutes ?? 0, miles: route?.total_miles ?? 0 };
   const schedule = useMemo(
-    () => buildSchedule(stops, { startTime: trip?.start_time, mode }),
-    [stops, trip?.start_time, mode]
+    () => buildSchedule(stops, { startTime: trip?.start_time, legs: route?.legs ?? [] }),
+    [stops, trip?.start_time, route]
   );
-  const budget = useMemo(() => buildBudget(stops, { budget: trip?.budget, mode }), [stops, trip?.budget, mode]);
+  // Money comes from the backend: the route estimate, or the trip itself until that arrives.
+  const budget = useMemo(
+    () =>
+      buildBudget(stops, {
+        budget: trip?.budget,
+        stopsTotal: route?.stops_total ?? trip?.stops_total,
+        transportCost: route?.transport_cost ?? trip?.transport_cost,
+        total: route?.estimated_total ?? trip?.estimated_total,
+        remaining: route ? route.remaining_budget : trip?.remaining_budget,
+      }),
+    [stops, trip, route]
+  );
   const readOnly = trip?.status === "completed";
 
   /** Run an API change, then reload the trip. Shows errors in one place. */
@@ -98,6 +117,8 @@ export default function RouteBuilder() {
       await action();
       const { data } = await tripsApi.get(trip.id);
       setTrip(data);
+      setRoute(routeFromTrip(data));
+      if (data.status === "planned") await fetchRoute(trip.id);
       if (successText) setStatus(successText);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -135,6 +156,7 @@ export default function RouteBuilder() {
         setActiveTripId(null); // the next "Add Stop" starts a new trip
         router.push("/trips?saved=1");
       } else {
+        setRoute(routeFromTrip(data)); // the budget changed, so its numbers did too
         setStatus("Trip details saved.");
       }
     } catch (err) {

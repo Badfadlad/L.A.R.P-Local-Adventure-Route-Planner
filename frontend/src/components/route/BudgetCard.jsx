@@ -35,7 +35,7 @@ export default function BudgetCard({ budget, modeLabel = "Walking", onEditBudget
           <li className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-2">
               <Bus aria-hidden="true" className="size-4 text-brand" />
-              Transportation <span className="text-muted-foreground">({modeLabel.toLowerCase()})</span>
+              Transportation <span className="text-muted-foreground">({modeLabel.toLowerCase()}, estimated)</span>
             </span>
             <span className={cn("font-semibold", !budget.transportCost && "text-success")}>
               {formatCost(budget.transportCost)}

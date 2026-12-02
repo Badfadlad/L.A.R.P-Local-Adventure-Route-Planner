@@ -128,21 +128,3 @@ export function parsePlanPrompt(text = "") {
   const budget = money ? Number(money[1]) : null;
   return { chips, budget };
 }
-
-/**
- * Trip stops only include a short version of each place (no coordinates or
- * typical visit length). Fill those in from the full places list so the map
- * and route math work. `allPlaces` is the response of GET /places.
- */
-export function withPlaceDetails(stops, allPlaces) {
-  const byId = new Map(allPlaces.map((p) => [p.id, p]));
-  return stops.map((stop) => {
-    const full = byId.get(stop.place.id);
-    if (!full) return stop;
-    return {
-      ...stop,
-      duration_minutes: stop.duration_minutes ?? full.typical_duration_minutes ?? null,
-      place: { ...full, ...stop.place, latitude: full.latitude, longitude: full.longitude },
-    };
-  });
-}

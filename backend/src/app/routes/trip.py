@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import get_current_user, get_db
 from app.models import TripStatus, User
 from app.schemas.trip import (
-    TripCreate, TripRead, TripStopCreate, TripStopRead, TripStopReorder,
+    RouteRead, TripCreate, TripRead, TripStopCreate, TripStopRead, TripStopReorder,
     TripStopUpdate, TripSummary, TripUpdate,
 )
 from app.services import trip as trip_service
@@ -55,6 +55,11 @@ def delete_trip(trip_id: int, user_id: int = Depends(_user_id), db: Session = De
 @router.post("/{trip_id}/complete", response_model=TripRead)
 def complete_trip(trip_id: int, user_id: int = Depends(_user_id), db: Session = Depends(get_db)):
     return trip_service.complete_trip(db, trip_id, user_id)
+
+
+@router.post("/{trip_id}/route", response_model=RouteRead)
+def compute_route(trip_id: int, user_id: int = Depends(_user_id), db: Session = Depends(get_db)):
+    return trip_service.compute_route(db, trip_id, user_id)
 
 
 @router.post("/{trip_id}/stops", response_model=TripStopRead, status_code=status.HTTP_201_CREATED)

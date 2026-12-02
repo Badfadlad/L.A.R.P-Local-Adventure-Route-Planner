@@ -133,7 +133,7 @@ def test_check_database_is_current(url, engine):
         check_database_is_current(engine)
     command.upgrade(config, "head")
     check_database_is_current(engine)
-    assert current_revision(engine) == head_revision() == "0002_user_is_admin"
+    assert current_revision(engine) == head_revision() == "0003_google_source_transport"
 
 
 def test_url_helpers():
@@ -211,6 +211,19 @@ def test_postgres_migrations_upgrade_downgrade_upgrade(pg_url):
             diffs = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True}), Base.metadata)
             assert diffs == []
 
+            names = {
+                row[0]
+                for row in conn.execute(
+                    text("SELECT conname FROM pg_constraint WHERE conrelid = 'places'::regclass")
+                )
+            }
+            assert {
+                "uq_places_google_place_id", "ck_places_source", "ck_places_local_has_name",
+                "ck_places_google_has_id", "ck_places_google_no_content",
+            } <= names
+            assert conn.execute(
+                text("SELECT is_nullable FROM information_schema.columns WHERE table_name = 'trips' AND column_name = 'transport_cost'")
+            ).scalar() == "YES"
             labels = _pg_enum_labels(conn)
             assert labels["placecategory"] == [m.value for m in PlaceCategory]
             assert labels["transportmode"] == [m.value for m in TransportMode]
@@ -240,3 +253,80 @@ def test_postgres_migrations_upgrade_downgrade_upgrade(pg_url):
         assert current_revision(engine) == head_revision()
     finally:
         engine.dispose()
+
+
+GOOGLE_ROW = (
+    "INSERT INTO places (category, estimated_cost, created_at, source, google_place_id, latitude, longitude) "
+    "VALUES ('other', 0, '2026-01-01 00:00:00', 'google', 'g-123', 1.0, 2.0)"
+)
+
+
+def test_0003_upgrade_keeps_existing_rows_as_local(url, engine):
+    config = alembic_config(url)
+    command.upgrade(config, "0002_user_is_admin")
+    insert_sample_rows(engine)
+    expected = counts(engine)
+
+    command.upgrade(config, "0003_google_source_transport")
+    assert counts(engine) == expected
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT source, google_place_id, name, city FROM places")).one() == (
+            "local", None, "Park", "San Diego",
+        )
+        assert conn.execute(text("SELECT transport_cost FROM trips")).scalar() is None
+        assert conn.execute(text("SELECT COUNT(*) FROM trip_stops WHERE place_id = 1")).scalar() == 1
+        assert conn.execute(text("SELECT COUNT(*) FROM bookmarks")).scalar() == 1
+        assert conn.execute(text("SELECT COUNT(*) FROM reviews")).scalar() == 1
+
+
+def test_0003_check_constraints_reject_bad_rows(url, engine):
+    command.upgrade(alembic_config(url), "head")
+    bad_rows = [
+        # a google row carrying content
+        GOOGLE_ROW.replace("source, google_place_id", "name, source, google_place_id").replace(
+            "VALUES ('other'", "VALUES ('Name', 'other'"
+        ).replace("'google', 'g-123'", "'google', 'g-123'"),
+        GOOGLE_ROW.replace("source, google_place_id", "address, source, google_place_id").replace(
+            "VALUES ('other'", "VALUES ('1 Main', 'other'"
+        ),
+        # a google row without an id
+        GOOGLE_ROW.replace("'g-123'", "NULL"),
+        # a local row without a name
+        "INSERT INTO places (category, city, estimated_cost, created_at) "
+        "VALUES ('park', 'San Diego', 0, '2026-01-01 00:00:00')",
+        # an unknown source
+        "INSERT INTO places (name, category, city, estimated_cost, created_at, source) "
+        "VALUES ('N', 'park', 'C', 0, '2026-01-01 00:00:00', 'bing')",
+    ]
+    for sql in bad_rows:
+        with pytest.raises(Exception, match="(?i)constraint"):
+            with engine.begin() as conn:
+                conn.execute(text(sql))
+    with engine.begin() as conn:
+        conn.execute(text(GOOGLE_ROW))  # the valid form is accepted
+    with pytest.raises(Exception, match="(?i)unique|constraint"):
+        with engine.begin() as conn:
+            conn.execute(text(GOOGLE_ROW))  # duplicate google_place_id
+
+
+def test_0003_downgrade_with_a_google_row_then_upgrade_again(url, engine):
+    config = alembic_config(url)
+    command.upgrade(config, "head")
+    insert_sample_rows(engine)
+    with engine.begin() as conn:
+        conn.execute(text(GOOGLE_ROW))
+        conn.execute(text("INSERT INTO trip_stops (id, trip_id, place_id, position) VALUES (2, 1, 2, 2)"))
+
+    command.downgrade(config, "0002_user_is_admin")
+    columns = {c["name"] for c in inspect(engine).get_columns("places")}
+    assert not columns & {"source", "google_place_id", "provider_refreshed_at"}
+    assert "transport_cost" not in {c["name"] for c in inspect(engine).get_columns("trips")}
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT name, city FROM places WHERE id = 2")).one() == ("Google place", "Unknown")
+        assert conn.execute(text("SELECT COUNT(*) FROM trip_stops")).scalar() == 2
+    assert next(c for c in inspect(engine).get_columns("places") if c["name"] == "name")["nullable"] is False
+
+    command.upgrade(config, "head")
+    assert current_revision(engine) == head_revision()
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM places WHERE source = 'local'")).scalar() == 2

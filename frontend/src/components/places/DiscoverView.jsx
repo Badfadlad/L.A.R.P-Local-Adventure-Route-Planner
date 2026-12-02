@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { bookmarksApi, getErrorMessage, placesApi, tripsApi } from "@/api/api";
 import { useAuth } from "@/context/AuthContext";
-import { addPlaceToActiveTrip, getActiveTripId } from "@/lib/activeTrip";
+import { ALREADY_IN_TRIP, addPlaceToActiveTrip, getActiveTripId } from "@/lib/activeTrip";
 import { FILTER_CHIPS, chipsToParams, toggleChip } from "@/lib/places";
 import { sanitizeSearch } from "@/lib/validation";
 import FilterChips from "./FilterChips";
@@ -101,9 +101,12 @@ export default function DiscoverView() {
     }
     setBusyId(place.id);
     try {
-      await addPlaceToActiveTrip(place);
+      const { alreadyInTrip } = await addPlaceToActiveTrip(place);
       setAddedIds((prev) => new Set(prev).add(place.id));
-      setStatus({ text: `${place.name} was added to your trip.`, tripLink: true });
+      setStatus({
+        text: alreadyInTrip ? ALREADY_IN_TRIP : `${place.name} was added to your trip.`,
+        tripLink: true,
+      });
     } catch (err) {
       setStatus({ text: getErrorMessage(err, "Could not add that stop.") });
     } finally {

@@ -28,7 +28,8 @@ export default function MapPreview({ places = [], route = false, highlightId = n
 
   const { w: W, h: H } = size;
   const PAD = 36;
-  const points = places.filter((p) => p?.latitude != null && p?.longitude != null);
+  // Google-sourced places are never drawn on our own map (provider terms).
+  const points = places.filter((p) => p?.source !== "google" && p?.latitude != null && p?.longitude != null);
   const xy = projectPoints(points, W, H, PAD);
   const showAllLabels = !route && points.length <= 4;
 

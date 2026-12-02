@@ -51,19 +51,30 @@ class PlaceSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    name: str
+    name: str | None = None  # local places always have one; google rows never do
     category: PlaceCategory
     subcategory: str | None = None
     neighborhood: str | None = None
-    city: str
+    city: str | None = None
+    address: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
     estimated_cost: float
+    typical_duration_minutes: int | None = None
     image_url: str | None = None
+    source: str = "local"
+    google_place_id: str | None = None
 
 
 class PlaceRead(PlaceBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    # Local places always have these; google rows never do (see PlaceSummary).
+    name: str | None = None
+    city: str | None = None
+    source: str = "local"
+    google_place_id: str | None = None
     created_at: datetime
     # Computed from reviews (see Place.average_rating in models/place.py)
     average_rating: float | None = None

@@ -22,7 +22,7 @@ export default function TravelDetails({ stops, schedule, mode, modeLabel, onMode
           <ol className="space-y-3">
             {stops.slice(1).map((stop, i) => {
               const from = stops[i];
-              const leg = schedule[i + 1].legBefore;
+              const leg = schedule[i + 1].legBefore ?? { minutes: 0, miles: 0, cost: 0 };
               const leave = schedule[i].depart;
               return (
                 <li

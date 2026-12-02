@@ -4,13 +4,11 @@ import {
   formatClock,
   formatDuration,
   haversineMiles,
-  legBetween,
   moveItem,
   optimizeOrder,
   parseTime,
-  routeTotals,
+  routeFromTrip,
   toApiTime,
-  TRANSIT_DAY_PASS,
 } from "@/lib/route";
 
 const balboa = { id: 1, name: "Balboa Park", latitude: 32.7341, longitude: -117.1446, estimated_cost: 0 };
@@ -32,37 +30,6 @@ describe("distance", () => {
 
   test("missing coordinates count as 0 instead of crashing", () => {
     expect(haversineMiles(balboa, { name: "Nowhere" })).toBe(0);
-  });
-});
-
-describe("legBetween", () => {
-  test("walking is free and slower than driving", () => {
-    const walk = legBetween(coffee, balboa, "walking");
-    const drive = legBetween(coffee, balboa, "driving");
-    expect(walk.cost).toBe(0);
-    expect(walk.minutes).toBeGreaterThan(drive.minutes);
-    expect(drive.cost).toBeGreaterThan(0); // fuel + parking
-  });
-
-  test("transit costs one fare", () => {
-    expect(legBetween(coffee, balboa, "transit").cost).toBe(2.5);
-  });
-});
-
-describe("routeTotals", () => {
-  test("adds up every leg", () => {
-    const totals = routeTotals([coffee, balboa, prado], "walking");
-    expect(totals.legs).toHaveLength(2);
-    expect(totals.miles).toBeCloseTo(totals.legs[0].miles + totals.legs[1].miles, 1);
-  });
-
-  test("transit never costs more than a day pass", () => {
-    const many = [coffee, balboa, coffee, balboa, coffee, balboa];
-    expect(routeTotals(many, "transit").transportCost).toBe(TRANSIT_DAY_PASS);
-  });
-
-  test("one stop has no travel", () => {
-    expect(routeTotals([balboa], "driving")).toMatchObject({ miles: 0, minutes: 0, transportCost: 0 });
   });
 });
 
@@ -100,37 +67,54 @@ describe("time helpers", () => {
 });
 
 describe("buildSchedule", () => {
-  test("each stop starts after the last one ends plus travel time", () => {
+  const legs = [{ minutes: 15, miles: 0.5, cost: 0 }];
+
+  test("each stop starts after the last one ends plus the backend's travel time", () => {
     const stops = [stop(10, balboa, { duration_minutes: 60 }), stop(11, prado, { duration_minutes: 30 })];
-    const [first, second] = buildSchedule(stops, { startTime: "09:00", mode: "walking" });
+    const [first, second] = buildSchedule(stops, { startTime: "09:00", legs });
     expect(first.arrive).toBe(540);
     expect(first.depart).toBe(600);
-    expect(second.arrive).toBe(600 + second.legBefore.minutes);
-    expect(second.depart).toBe(second.arrive + 30);
+    expect(first.legBefore).toBeNull();
+    expect(second.legBefore).toBe(legs[0]);
+    expect(second.arrive).toBe(615);
+    expect(second.depart).toBe(645);
+  });
+
+  test("without legs there is no travel time", () => {
+    const stops = [stop(10, balboa, { duration_minutes: 60 }), stop(11, prado)];
+    expect(buildSchedule(stops, { startTime: "09:00" })[1].arrive).toBe(600);
   });
 
   test("a later planned arrival time is respected", () => {
     const stops = [stop(10, balboa, { duration_minutes: 30 }), stop(11, prado, { arrival_time: "12:30:00" })];
-    expect(buildSchedule(stops, { startTime: "09:00" })[1].arrive).toBe(750);
+    expect(buildSchedule(stops, { startTime: "09:00", legs })[1].arrive).toBe(750);
+  });
+
+  test("stay length: the stop override, then the place's typical time, then 60 minutes", () => {
+    const stops = [
+      stop(1, { ...balboa, typical_duration_minutes: 120 }),
+      stop(2, prado, { duration_minutes: 20 }),
+      stop(3, coffee),
+    ];
+    expect(buildSchedule(stops).map((s) => s.duration)).toEqual([120, 20, 60]);
   });
 });
 
-describe("buildBudget", () => {
-  test("totals stop costs plus transport and shows what's left", () => {
-    const stops = [stop(1, coffee), stop(2, balboa), stop(3, prado), stop(4, garden)];
-    const budget = buildBudget(stops, { budget: 100, mode: "walking" });
-    expect(budget.stopsTotal).toBe(60);
-    expect(budget.transportCost).toBe(0);
-    expect(budget.remaining).toBe(40);
+describe("buildBudget (the backend does the math)", () => {
+  test("shapes the backend numbers for the card without recalculating", () => {
+    const stops = [stop(1, coffee), stop(2, prado)];
+    const budget = buildBudget(stops, { budget: 100, stopsTotal: 44, transportCost: 7.5, total: 51.5, remaining: 48.5 });
+    expect(budget.items).toEqual([
+      { id: 1, name: "Better Buzz Coffee", cost: 12 },
+      { id: 2, name: "The Prado", cost: 32 },
+    ]);
+    expect(budget).toMatchObject({ stopsTotal: 44, transportCost: 7.5, total: 51.5, budget: 100, remaining: 48.5 });
   });
 
-  test("going over budget gives a negative remaining", () => {
-    const budget = buildBudget([stop(1, prado)], { budget: 20 });
-    expect(budget.remaining).toBe(-12);
-  });
-
-  test("no budget set -> remaining is null", () => {
-    expect(buildBudget([stop(1, prado)]).remaining).toBeNull();
+  test("no budget set -> budget and remaining are null", () => {
+    const budget = buildBudget([stop(1, prado)], { stopsTotal: 32, total: 32 });
+    expect(budget.budget).toBeNull();
+    expect(budget.remaining).toBeNull();
   });
 });
 
@@ -148,7 +132,32 @@ describe("reordering", () => {
     const ordered = optimizeOrder(stops);
     expect(ordered[0].id).toBe(1);
     expect(ordered).toHaveLength(4);
-    const total = (list) => routeTotals(list.map((s) => s.place)).miles;
+    const total = (list) => list.slice(1).reduce((sum, s, i) => sum + haversineMiles(list[i].place, s.place), 0);
     expect(total(ordered)).toBeLessThanOrEqual(total(stops));
+  });
+});
+
+describe("routeFromTrip", () => {
+  test("builds the route-estimate shape from a trip detail without recalculating money", () => {
+    const trip = {
+      legs: [
+        { miles: 1.2, minutes: 10 },
+        { miles: 0.5, minutes: 5 },
+      ],
+      transport_cost: 3.5,
+      stops_total: 44,
+      estimated_total: 47.5,
+      remaining_budget: 52.5,
+    };
+    expect(routeFromTrip(trip)).toMatchObject({
+      total_miles: 1.7,
+      total_minutes: 15,
+      transport_cost: 3.5,
+      stops_total: 44,
+      estimated_total: 47.5,
+      remaining_budget: 52.5,
+      estimated: true,
+    });
+    expect(routeFromTrip({ transport_cost: 0 }).legs).toEqual([]);
   });
 });
