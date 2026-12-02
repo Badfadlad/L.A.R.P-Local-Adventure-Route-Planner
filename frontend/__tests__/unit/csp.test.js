@@ -17,7 +17,7 @@ function loadConfig(nodeEnv) {
 const prod = loadConfig("production");
 const dev = loadConfig("development");
 const nextConfig = prod.default;
-const { MAP_PATHS, NON_MAP_SOURCE, csp, mapCsp } = prod;
+const { csp } = prod;
 
 const directive = (policy, name) =>
   policy
@@ -33,93 +33,53 @@ async function headersFor(path) {
 }
 const policiesFor = async (path) => (await headersFor(path)).filter((h) => h.key === "Content-Security-Policy").map((h) => h.value);
 
-describe("the strict policy (every page without a map)", () => {
-  test("images may come from our own origin and Google's photo hosts only", () => {
-    const imgSrc = sources(csp, "img-src");
-    expect(imgSrc).toContain("https://*.googleusercontent.com");
-    expect(imgSrc).toEqual(expect.arrayContaining(["'self'", "data:", "blob:"]));
-    expect(imgSrc).not.toContain("https:"); // no "any https host"
-    expect(imgSrc).not.toContain("*");
-    expect(imgSrc).not.toContain("http:");
-  });
-
-  test("no Google Maps hosts, no workers, and the protections are in place", () => {
-    expect(csp).not.toMatch(/maps\.googleapis|maps\.gstatic|fonts\.g|\*\.googleapis|\*\.gstatic|\*\.google\.com|worker-src/);
-    expect(directive(csp, "script-src")).toBe("script-src 'self' 'unsafe-inline'");
-    expect(directive(csp, "style-src")).toBe("style-src 'self' 'unsafe-inline'");
-    expect(directive(csp, "font-src")).toBe("font-src 'self' data:");
-    expect(directive(csp, "frame-ancestors")).toBe("frame-ancestors 'none'");
-    expect(directive(csp, "object-src")).toBe("object-src 'none'");
-    expect(directive(csp, "default-src")).toBe("default-src 'self'");
-    expect(directive(csp, "form-action")).toBe("form-action 'self'");
-  });
-});
-
-describe("the map policy (/plan, /place, /discover)", () => {
+describe("the policy", () => {
   test("adds exactly the Google Maps hosts we need", () => {
-    expect(sources(mapCsp, "script-src")).toEqual(
-      expect.arrayContaining(["'self'", "'unsafe-inline'", "https://maps.googleapis.com", "https://maps.gstatic.com"])
-    );
-    expect(sources(mapCsp, "img-src")).toEqual(
+    expect(sources(csp, "script-src")).toEqual(["'self'", "'unsafe-inline'", "https://maps.googleapis.com", "https://maps.gstatic.com"]);
+    expect(sources(csp, "img-src")).toEqual(
       expect.arrayContaining([
         "'self'", "data:", "blob:",
         "https://*.googleusercontent.com", "https://*.googleapis.com", "https://*.gstatic.com", "https://*.google.com",
       ])
     );
-    expect(sources(mapCsp, "connect-src")).toEqual(
+    expect(sources(csp, "connect-src")).toEqual(
       expect.arrayContaining(["'self'", "https://*.googleapis.com", "https://*.google.com", "https://*.gstatic.com"])
     );
-    expect(sources(mapCsp, "font-src")).toEqual(expect.arrayContaining(["'self'", "data:", "https://fonts.gstatic.com"]));
-    expect(sources(mapCsp, "style-src")).toEqual(expect.arrayContaining(["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"]));
-    expect(directive(mapCsp, "worker-src")).toBe("worker-src blob:");
+    expect(sources(csp, "font-src")).toEqual(["'self'", "data:", "https://fonts.gstatic.com"]);
+    expect(sources(csp, "style-src")).toEqual(["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"]);
+    expect(directive(csp, "worker-src")).toBe("worker-src blob:");
   });
 
   test("no unsafe-eval in production, no bare * or https:, and the protections stay", () => {
-    expect(mapCsp).not.toMatch(/unsafe-eval/); // production: no eval anywhere
     expect(csp).not.toMatch(/unsafe-eval/);
     for (const name of ["script-src", "style-src", "img-src", "font-src", "connect-src", "worker-src"]) {
-      const list = sources(mapCsp, name);
+      const list = sources(csp, name);
       expect(list).not.toContain("*");
       expect(list).not.toContain("https:");
       expect(list).not.toContain("http:");
     }
-    expect(directive(mapCsp, "frame-ancestors")).toBe("frame-ancestors 'none'");
-    expect(directive(mapCsp, "object-src")).toBe("object-src 'none'");
-    expect(directive(mapCsp, "default-src")).toBe("default-src 'self'");
-    expect(directive(mapCsp, "base-uri")).toBe("base-uri 'self'");
-    expect(directive(mapCsp, "form-action")).toBe("form-action 'self'");
-  });
-
-  test("everything in the strict policy is still allowed", () => {
-    for (const name of ["script-src", "style-src", "img-src", "font-src", "connect-src"]) {
-      for (const source of sources(csp, name)) expect(sources(mapCsp, name)).toContain(source);
-    }
+    expect(directive(csp, "frame-ancestors")).toBe("frame-ancestors 'none'");
+    expect(directive(csp, "object-src")).toBe("object-src 'none'");
+    expect(directive(csp, "default-src")).toBe("default-src 'self'");
+    expect(directive(csp, "base-uri")).toBe("base-uri 'self'");
+    expect(directive(csp, "form-action")).toBe("form-action 'self'");
   });
 });
 
 describe("development", () => {
-  test("only dev mode may use eval (fast refresh), on both policies", () => {
+  test("only dev mode may use eval (fast refresh)", () => {
     expect(directive(dev.csp, "script-src")).toContain("'unsafe-eval'");
-    expect(directive(dev.mapCsp, "script-src")).toContain("'unsafe-eval'");
   });
 });
 
 describe("which policy a path gets", () => {
-  test.each(["/plan", "/place", "/discover"])("%s gets the map policy, once", async (path) => {
-    expect(await policiesFor(path)).toEqual([mapCsp]);
-  });
-
-  test.each(["/", "/login", "/register", "/trips", "/profile", "/planet", "/places", "/discovery", "/plan/x", "/place/1", "/_not-found", "/api/anything"])(
-    "%s gets the strict policy, once",
+  // Client-side navigation keeps the first page's policy, so every page must send the same one.
+  test.each(["/", "/plan", "/place", "/discover", "/login", "/register", "/trips", "/profile", "/plan/x", "/_not-found", "/api/anything"])(
+    "%s gets the one policy, once",
     async (path) => {
       expect(await policiesFor(path)).toEqual([csp]);
     }
   );
-
-  test("the map pages are exactly the paths that use maps", () => {
-    expect(MAP_PATHS).toEqual(["/plan", "/place", "/discover"]);
-    expect(NON_MAP_SOURCE).toBe("/((?!(?:plan|place|discover)$).*)");
-  });
 
   test("every path still gets the other security headers", async () => {
     for (const path of ["/", "/plan"]) {

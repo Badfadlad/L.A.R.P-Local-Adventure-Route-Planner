@@ -8,32 +8,36 @@ const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1"
 // A relative API URL (e.g. "/api/v1" behind the Docker proxy) is the same origin.
 const apiOrigin = /^https?:\/\//.test(apiUrl) ? new URL(apiUrl).origin : "";
 
-// Pages with a map (the Route Builder, a place page, Discover) may also load Google Maps.
-// Every other page keeps the strict policy. The two policies are never combined.
-export const MAP_PATHS = ["/plan", "/place", "/discover"];
-
-function buildCsp({ maps }) {
+// One policy for every page. It includes the Google Maps hosts because Next.js keeps the
+// first page's policy during client-side navigation, so a map page reached by a click
+// (Home -> place details) would otherwise run under a policy without them.
+function buildCsp() {
   const scripts = [
     "'self'",
     "'unsafe-inline'", // Next.js inlines small bootstrapping scripts
     ...(isDev ? ["'unsafe-eval'"] : []), // dev mode only: fast refresh
-    ...(maps ? ["https://maps.googleapis.com", "https://maps.gstatic.com"] : []),
+    "https://maps.googleapis.com",
+    "https://maps.gstatic.com",
   ];
-  const styles = ["'self'", "'unsafe-inline'", ...(maps ? ["https://fonts.googleapis.com"] : [])];
-  // Our own images, inline/blob images, and Google place photos (served from lhN.googleusercontent.com).
+  const styles = ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"];
+  // Our own images, inline/blob images, Google place photos (lhN.googleusercontent.com) and map tiles.
   const images = [
     "'self'",
     "data:",
     "blob:",
     "https://*.googleusercontent.com",
-    ...(maps ? ["https://*.googleapis.com", "https://*.gstatic.com", "https://*.google.com"] : []),
+    "https://*.googleapis.com",
+    "https://*.gstatic.com",
+    "https://*.google.com",
   ];
-  const fonts = ["'self'", "data:", ...(maps ? ["https://fonts.gstatic.com"] : [])];
+  const fonts = ["'self'", "data:", "https://fonts.gstatic.com"];
   const connect = [
     "'self'",
     ...(apiOrigin ? [apiOrigin] : []),
     ...(isDev ? ["ws:", "wss:"] : []),
-    ...(maps ? ["https://*.googleapis.com", "https://*.google.com", "https://*.gstatic.com"] : []),
+    "https://*.googleapis.com",
+    "https://*.google.com",
+    "https://*.gstatic.com",
   ];
   return [
     "default-src 'self'",
@@ -42,7 +46,7 @@ function buildCsp({ maps }) {
     `img-src ${images.join(" ")}`,
     `font-src ${fonts.join(" ")}`,
     `connect-src ${connect.join(" ")}`,
-    ...(maps ? ["worker-src blob:"] : []),
+    "worker-src blob:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -50,21 +54,15 @@ function buildCsp({ maps }) {
   ].join("; ");
 }
 
-export const csp = buildCsp({ maps: false });
-export const mapCsp = buildCsp({ maps: true });
+export const csp = buildCsp();
 
-const otherHeaders = [
+const securityHeaders = [
+  { key: "Content-Security-Policy", value: csp },
   { key: "X-Frame-Options", value: "DENY" }, // no clickjacking in iframes
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
 ];
-const securityHeaders = [{ key: "Content-Security-Policy", value: csp }, ...otherHeaders];
-const mapPageHeaders = [{ key: "Content-Security-Policy", value: mapCsp }, ...otherHeaders];
-
-// Exactly one policy per path: the map pages get the map policy, and the catch-all skips them.
-// "/((?!(?:plan|place|discover)$).*)" matches every path except those three exact paths.
-export const NON_MAP_SOURCE = `/((?!(?:${MAP_PATHS.map((p) => p.slice(1)).join("|")})$).*)`;
 
 const nextConfig = {
   /* config options here */
@@ -85,10 +83,7 @@ const nextConfig = {
     },
   },
   async headers() {
-    return [
-      ...MAP_PATHS.map((source) => ({ source, headers: mapPageHeaders })),
-      { source: NON_MAP_SOURCE, headers: securityHeaders },
-    ];
+    return [{ source: "/:path*", headers: securityHeaders }];
   },
 };
 
