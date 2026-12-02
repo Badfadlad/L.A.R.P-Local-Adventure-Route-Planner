@@ -14,7 +14,7 @@ Anywhere in the app, import the shared instance:
 
 from functools import lru_cache
 
-from pydantic import ValidationError, field_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Values that appear in docs/examples and must never be used as a real signing key.
@@ -48,6 +48,26 @@ class Settings(BaseSettings):
 
     # CORS (used by Part 5) - comma-separated string in .env
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
+
+    # External services (all optional: the app works without any of them).
+    # Empty or whitespace-only values count as "not set".
+    GOOGLE_MAPS_SERVER_KEY: SecretStr | None = None  # server-side only, never sent to a browser
+    GOOGLE_MAPS_BROWSER_KEY: str | None = None  # public by design (referrer-restricted)
+    ANTHROPIC_API_KEY: SecretStr | None = None
+    LLM_MODEL: str = "claude-haiku-5-5"
+    EXTERNAL_TIMEOUT_SECONDS: float = Field(default=8.0, ge=1, le=30)
+    EXTERNAL_DAILY_CALL_CAP: int = Field(default=500, ge=0)  # 0 = no external calls
+    EXTERNAL_APIS_ENABLED: bool = True
+
+    @field_validator("GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "ANTHROPIC_API_KEY", mode="before")
+    @classmethod
+    def _blank_key_is_none(cls, value):
+        if value is None:
+            return None
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if isinstance(raw, str) and not raw.strip():
+            return None
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("SECRET_KEY")
     @classmethod

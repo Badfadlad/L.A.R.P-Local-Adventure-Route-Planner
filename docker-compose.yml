@@ -31,6 +31,14 @@ services:
       # backend-secret volume (see .env.example). If set: >= 32 chars, not a placeholder.
       SECRET_KEY: ${SECRET_KEY:-}
       CORS_ORIGINS: https://localhost
+      # Optional external services (empty = off; the app works without them).
+      GOOGLE_MAPS_SERVER_KEY: ${GOOGLE_MAPS_SERVER_KEY:-}
+      GOOGLE_MAPS_BROWSER_KEY: ${GOOGLE_MAPS_BROWSER_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-claude-haiku-5-5}
+      EXTERNAL_TIMEOUT_SECONDS: ${EXTERNAL_TIMEOUT_SECONDS:-8}
+      EXTERNAL_DAILY_CALL_CAP: ${EXTERNAL_DAILY_CALL_CAP:-500}
+      EXTERNAL_APIS_ENABLED: ${EXTERNAL_APIS_ENABLED:-true}
     volumes:
       - backend-secret:/run/larp-secret
     healthcheck:
