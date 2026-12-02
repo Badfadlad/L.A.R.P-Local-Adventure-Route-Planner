@@ -5,6 +5,7 @@ from typing import Callable, TypeVar
 
 from app.core.settings import settings
 from app.integrations import usage
+from app.integrations.deadline import Deadline, DeadlineExceeded, run_within
 from app.integrations.base import ProviderError, ProviderResult
 
 logger = logging.getLogger("app.integrations")
@@ -21,11 +22,18 @@ def anthropic_available() -> bool:
 
 
 def call_with_fallback(
-    primary: Callable[[], T], fallback: Callable[[], T], *, provider: str, available: bool
+    primary: Callable[[], T],
+    fallback: Callable[[], T],
+    *,
+    provider: str,
+    available: bool,
+    deadline: Deadline | None = None,
 ) -> ProviderResult[T]:
     """Run `primary` if the provider is usable and under the daily cap.
 
     Otherwise, or if it fails, run `fallback`. Exceptions from `fallback` propagate.
+    With a `deadline`, `primary` gets at most min(EXTERNAL_TIMEOUT_SECONDS, time left);
+    running out of time falls back with the reason "deadline".
     """
 
     def use_fallback(reason: str) -> ProviderResult[T]:
@@ -36,7 +44,14 @@ def call_with_fallback(
     if not usage.try_acquire():
         return use_fallback("quota")
     try:
-        return ProviderResult(value=primary(), source=provider)
+        if deadline is None:
+            value = primary()
+        else:
+            value = run_within(primary, deadline, cap=settings.EXTERNAL_TIMEOUT_SECONDS)
+        return ProviderResult(value=value, source=provider)
+    except DeadlineExceeded:
+        logger.warning("%s call ran out of time; using fallback", provider)
+        return use_fallback("deadline")
     except ProviderError as error:
         logger.warning("%s call failed (%s); using fallback", error.provider, error.kind)
         return use_fallback(error.kind)

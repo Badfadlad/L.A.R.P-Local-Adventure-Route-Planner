@@ -56,9 +56,11 @@ class AnthropicIntentParser:
             self._client = build_client()
         return self._client
 
-    def parse(self, prompt: str) -> PlanIntent:
+    def parse(self, prompt: str, timeout: float | None = None) -> PlanIntent:
         import anthropic  # lazy: see build_client
 
+        # `timeout` (seconds) overrides the client default for this one request.
+        extra = {} if timeout is None else {"timeout": timeout}
         try:
             response = self.client.messages.parse(
                 model=settings.LLM_MODEL,
@@ -68,6 +70,7 @@ class AnthropicIntentParser:
                 output_format=PlanIntent,
                 output_config={"effort": "low"},
                 thinking={"type": "disabled"},
+                **extra,
             )
         except ProviderError:
             raise

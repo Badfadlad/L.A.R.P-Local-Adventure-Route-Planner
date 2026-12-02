@@ -36,7 +36,7 @@ def test_settings_defaults(monkeypatch):
     assert s.GOOGLE_MAPS_BROWSER_KEY is None
     assert s.ANTHROPIC_API_KEY is None
     assert s.LLM_MODEL == "claude-haiku-5-5"
-    assert s.EXTERNAL_TIMEOUT_SECONDS == 8.0
+    assert s.EXTERNAL_TIMEOUT_SECONDS == 10.0
     assert s.EXTERNAL_DAILY_CALL_CAP == 500
     assert s.EXTERNAL_APIS_ENABLED is True
 

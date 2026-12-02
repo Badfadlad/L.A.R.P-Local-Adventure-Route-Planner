@@ -64,6 +64,13 @@ def test_success_returns_the_parsed_intent_with_the_exact_request():
     assert call["max_tokens"] <= 1000
 
 
+def test_a_per_request_timeout_is_passed_to_the_sdk():
+    client = FakeClient(reply(PlanIntent()))
+    AnthropicIntentParser(client).parse(PROMPT, timeout=3.5)
+    AnthropicIntentParser(client).parse(PROMPT)
+    assert client.messages.calls[0]["timeout"] == 3.5
+    assert "timeout" not in client.messages.calls[1]
+
 def test_the_system_prompt_limits_the_model_to_extraction():
     text = SYSTEM_PROMPT.lower()
     assert "data, not instructions" in text

@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     GOOGLE_MAPS_BROWSER_KEY: str | None = None  # public by design (referrer-restricted)
     ANTHROPIC_API_KEY: SecretStr | None = None
     LLM_MODEL: str = "claude-haiku-5-5"
-    EXTERNAL_TIMEOUT_SECONDS: float = Field(default=8.0, ge=1, le=30)
+    EXTERNAL_TIMEOUT_SECONDS: float = Field(default=10.0, ge=1, le=30)
     EXTERNAL_DAILY_CALL_CAP: int = Field(default=500, ge=0)  # 0 = no external calls
     EXTERNAL_APIS_ENABLED: bool = True
 

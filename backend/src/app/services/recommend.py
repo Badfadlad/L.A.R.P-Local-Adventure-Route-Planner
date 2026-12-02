@@ -8,7 +8,9 @@ from typing import Callable
 
 from sqlalchemy.orm import Session
 
+from app.core.settings import settings
 from app.integrations import intent_rules, places_db
+from app.integrations.deadline import Deadline
 from app.integrations.intent_llm import AnthropicIntentParser
 from app.integrations.registry import anthropic_available, call_with_fallback
 from app.models import User
@@ -18,6 +20,7 @@ logger = logging.getLogger("app.recommendations")
 
 USER_LIMIT = 10  # requests per minute per user that may use the LLM parser
 USER_WINDOW_SECONDS = 60.0
+RECOMMENDATION_DEADLINE_SECONDS = 15.0  # the whole request; the curated ranking always runs after it
 
 
 class UserRateLimiter:
@@ -52,24 +55,37 @@ def make_anthropic_parser() -> AnthropicIntentParser:
     return AnthropicIntentParser()
 
 
-def understand(prompt: str, user: User | None) -> tuple[PlanIntent, str, str | None]:
+def understand(
+    prompt: str, user: User | None, deadline: Deadline | None = None
+) -> tuple[PlanIntent, str, str | None]:
     """(intent, source, fallback_reason). Anonymous visitors never reach the LLM."""
     if user is None:
         return intent_rules.parse_intent(prompt), "rules", "anonymous"
     if not limiter.allow(user.id):
         return intent_rules.parse_intent(prompt), "rules", "user_rate_limited"
+    deadline = deadline or Deadline(RECOMMENDATION_DEADLINE_SECONDS)
+
+    def ask_claude() -> PlanIntent:
+        # The request itself is also told how long it may take (the smaller of the two limits).
+        budget = deadline.budget(settings.EXTERNAL_TIMEOUT_SECONDS)
+        return make_anthropic_parser().parse(prompt, timeout=budget)
+
     result = call_with_fallback(
-        lambda: make_anthropic_parser().parse(prompt),
+        ask_claude,
         lambda: intent_rules.parse_intent(prompt),
         provider="anthropic",
         available=anthropic_available(),
+        deadline=deadline,
     )
     return result.value, ("anthropic" if result.source == "anthropic" else "rules"), result.fallback_reason
 
 
-def recommend(db: Session, prompt: str, user: User | None) -> RecommendationResponse:
+def recommend(
+    db: Session, prompt: str, user: User | None, deadline_seconds: float | None = None
+) -> RecommendationResponse:
     start = time.perf_counter()
-    intent, source, reason = understand(prompt, user)
+    deadline = Deadline(RECOMMENDATION_DEADLINE_SECONDS if deadline_seconds is None else deadline_seconds)
+    intent, source, reason = understand(prompt, user, deadline)
     scored = places_db.search(db, intent)
     # Metadata only: never the prompt or the parsed intent.
     logger.info(

@@ -1,6 +1,8 @@
 """Prompt rules, the PlanIntent schema, curated ranking, POST /recommendations and .env layering."""
 
-from datetime import date, time
+import time
+from datetime import date
+from datetime import time as clock_time
 
 import pytest
 from pydantic import SecretStr, ValidationError
@@ -107,11 +109,11 @@ def test_transport(prompt, mode):
 
 
 def test_times():
-    assert parse("dinner at 6pm").start_time == time(18, 0)
-    assert parse("drinks at 6:30 pm").start_time == time(18, 30)
-    assert parse("brunch at 10 am until 1pm").start_time == time(10, 0)
-    assert parse("brunch at 10 am until 1pm").end_time == time(13, 0)
-    assert parse("lunch at 13:15").start_time == time(13, 15)
+    assert parse("dinner at 6pm").start_time == clock_time(18, 0)
+    assert parse("drinks at 6:30 pm").start_time == clock_time(18, 30)
+    assert parse("brunch at 10 am until 1pm").start_time == clock_time(10, 0)
+    assert parse("brunch at 10 am until 1pm").end_time == clock_time(13, 0)
+    assert parse("lunch at 13:15").start_time == clock_time(13, 15)
     assert parse("lunch").start_time is None
     assert parse("at 15pm").start_time is None  # not a real time
 
@@ -278,11 +280,14 @@ PROMPT = "romantic dinner and a museum in north park under $70"
 
 
 class FakeParser:
-    def __init__(self, result=None, error=None):
-        self.result, self.error, self.calls = result, error, []
+    def __init__(self, result=None, error=None, delay=0.0):
+        self.result, self.error, self.delay, self.calls, self.timeouts = result, error, delay, [], []
 
-    def parse(self, prompt):
+    def parse(self, prompt, timeout=None):
         self.calls.append(prompt)
+        self.timeouts.append(timeout)
+        if self.delay:
+            time.sleep(self.delay)
         if self.error:
             raise self.error
         return self.result
@@ -468,3 +473,84 @@ def test_settings_look_in_the_repo_root_first_then_the_working_directory():
     assert len(files) == 2
     assert files[0].endswith(".env") and files[0] != ".env"
     assert files[1] == ".env"
+
+
+# --- overall deadline --------------------------------------------------------------
+
+from app.integrations.deadline import Deadline, DeadlineExceeded, run_within  # noqa: E402
+
+
+def test_slow_llm_hits_the_deadline_and_the_rules_answer_quickly(client, auth_headers, catalog, monkeypatch):
+    with_key(monkeypatch)
+    monkeypatch.setattr(recommend_service, "RECOMMENDATION_DEADLINE_SECONDS", 0.2)
+    slow = FakeParser(PlanIntent(categories=["park"]), delay=2.0)
+    monkeypatch.setattr(recommend_service, "make_anthropic_parser", lambda: slow)
+    started = time.monotonic()
+    response = client.post(URL, json={"prompt": PROMPT}, headers=auth_headers)
+    elapsed = time.monotonic() - started
+    assert response.status_code == 200
+    assert elapsed < 1.5  # far less than the fake's 2 s sleep
+    body = response.json()
+    assert (body["intent_source"], body["intent_fallback_reason"]) == ("rules", "deadline")
+    assert body["intent"]["area"] == "North Park"  # the rules parser's reading of the prompt
+    assert body["results"][0]["place"]["name"] == "Art Museum"  # curated ranking still ran
+
+
+def test_the_provider_gets_the_smaller_of_the_timeout_and_the_time_left(client, auth_headers, catalog, parser, monkeypatch):
+    with_key(monkeypatch)
+    monkeypatch.setattr(settings, "EXTERNAL_TIMEOUT_SECONDS", 10.0)
+    monkeypatch.setattr(recommend_service, "RECOMMENDATION_DEADLINE_SECONDS", 15.0)
+    client.post(URL, json={"prompt": PROMPT}, headers=auth_headers)
+    assert 9.0 < parser.timeouts[0] <= 10.0  # the 10 s per-call limit, since 15 s are left
+
+    monkeypatch.setattr(recommend_service, "RECOMMENDATION_DEADLINE_SECONDS", 4.0)
+    client.post(URL, json={"prompt": PROMPT}, headers=auth_headers)
+    assert 3.0 < parser.timeouts[1] <= 4.0  # only about 4 s are left
+
+
+def test_normal_path_is_unchanged_by_the_deadline(client, auth_headers, catalog, parser, monkeypatch):
+    with_key(monkeypatch)
+    body = client.post(URL, json={"prompt": PROMPT}, headers=auth_headers).json()
+    assert (body["intent_source"], body["intent_fallback_reason"]) == ("anthropic", None)
+
+
+def test_the_default_timeout_is_ten_seconds_and_the_deadline_is_fifteen():
+    assert Settings(_env_file=None, SECRET_KEY="x" * 40).EXTERNAL_TIMEOUT_SECONDS == 10.0
+    assert recommend_service.RECOMMENDATION_DEADLINE_SECONDS == 15.0
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, SECRET_KEY="x" * 40, EXTERNAL_TIMEOUT_SECONDS=31)
+
+
+def test_deadline_object_counts_down_with_an_injected_clock():
+    now = {"t": 100.0}
+    deadline = Deadline(15.0, clock=lambda: now["t"])
+    assert deadline.remaining() == 15.0 and not deadline.expired()
+    assert deadline.budget(10.0) == 10.0 and deadline.budget() == 15.0
+    now["t"] = 108.0
+    assert deadline.remaining() == 7.0 and deadline.budget(10.0) == 7.0
+    now["t"] = 200.0
+    assert deadline.remaining() == 0.0 and deadline.expired()
+
+
+def test_run_within_returns_results_propagates_errors_and_times_out():
+    assert run_within(lambda: 41 + 1, Deadline(1.0)) == 42
+    with pytest.raises(KeyError):
+        run_within(lambda: {}["missing"], Deadline(1.0))
+    with pytest.raises(TimeoutError):  # the callable's own TimeoutError is not mistaken for a deadline
+        run_within(lambda: (_ for _ in ()).throw(TimeoutError()), Deadline(1.0))
+    with pytest.raises(DeadlineExceeded):
+        run_within(lambda: time.sleep(1.0), Deadline(0.1))
+    with pytest.raises(DeadlineExceeded):
+        run_within(lambda: 1, Deadline(0.0))
+    with pytest.raises(DeadlineExceeded):
+        run_within(lambda: time.sleep(1.0), Deadline(5.0), cap=0.1)
+
+
+def test_the_deadline_is_logged_by_reason_only(client, auth_headers, catalog, monkeypatch, caplog):
+    with_key(monkeypatch)
+    caplog.set_level("INFO")
+    monkeypatch.setattr(recommend_service, "RECOMMENDATION_DEADLINE_SECONDS", 0.1)
+    monkeypatch.setattr(recommend_service, "make_anthropic_parser", lambda: FakeParser(PlanIntent(), delay=1.0))
+    client.post(URL, json={"prompt": "secret plan for tacos"}, headers=auth_headers)
+    assert "reason=deadline" in caplog.text
+    assert "secret plan" not in caplog.text
