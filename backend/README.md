@@ -24,13 +24,17 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 # 3. Install dependencies
 pip install -r requirements.txt
 
-# 4. Create your local config
+# 4. Create your local config, then edit .env and set SECRET_KEY (required).
 cp .env.example .env               # Windows: copy .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste the output as SECRET_KEY=...
 
-# 5. (Optional) add sample San Diego places
+# 5. Create the database tables (needs a valid SECRET_KEY in .env)
+alembic upgrade head
+
+# 6. (Optional) add sample San Diego places
 python scripts/seed.py
 
-# 6. Run the server
+# 7. Run the server
 uvicorn app.main:app --reload --app-dir src
 # (Windows: if "uvicorn is not recognized", use
 #  python -m uvicorn app.main:app --reload --app-dir src)
@@ -40,7 +44,32 @@ All commands are run from inside the `backend/` folder.
 
 Open **http://127.0.0.1:8000/docs** for the interactive API docs (Swagger UI).
 
-The database is a local SQLite file (`larp.db`) that is created automatically on startup. It's gitignored, so delete it any time you want a fresh start.
+`SECRET_KEY` is required: the app (and every `alembic` command, because it reads the same settings) refuses to start without one that is at least 32 characters and not a placeholder such as `change-me`.
+
+The database is a local SQLite file (`larp.db`). Its tables are created and updated by **Alembic migrations** (`alembic upgrade head`), not on startup; the app refuses to start if the database is not up to date. `larp.db` is gitignored.
+
+### Existing database created before Alembic
+
+If you already have a `larp.db` (or a Postgres database) from before migrations were added, its tables exist but Alembic does not know about them yet. Do this once:
+
+1. **Back it up** (copy `larp.db`, or `pg_dump` for Postgres).
+2. `alembic stamp 0001_baseline` tells Alembic "the tables already match the baseline" without changing anything.
+3. `alembic upgrade head` applies the newer migrations (for example, adds the `users.is_admin` column) and keeps all your data.
+
+With Docker: `docker compose run --rm backend alembic stamp 0001_baseline`, then `docker compose run --rm backend alembic upgrade head`. The backend container refuses to start on such a database until you do this; it never stamps automatically.
+
+**Never run `alembic downgrade` against a real database that holds data you care about without a backup first.**
+
+### Admin accounts
+
+Only admins can create, edit or delete places (anyone can read them). There is no sign-up path to admin; promote an existing user from the command line:
+
+```bash
+python scripts/make_admin.py <username>             # grant
+python scripts/make_admin.py <username> --revoke    # remove
+```
+
+The script prints which database it is using. Admin rights are checked against the database on every request, so a revoke takes effect immediately.
 
 ### Run the tests
 
@@ -56,10 +85,11 @@ pytest
 backend/
 ├── pyproject.toml / requirements.txt   dependencies
 ├── .env.example                        config template (copy to .env)
-├── scripts/seed.py                     sample data
+├── alembic.ini, migrations/            database migrations (Alembic)
+├── scripts/                            seed.py, migrate.py, make_admin.py
 ├── tests/                              pytest tests
 └── src/app/
-    ├── main.py              creates the FastAPI app, creates tables on startup
+    ├── main.py              creates the FastAPI app (checks the database is migrated)
     ├── api/v1/routes.py     plugs every router in under /api/v1
     ├── core/
     │   ├── settings.py      config from .env

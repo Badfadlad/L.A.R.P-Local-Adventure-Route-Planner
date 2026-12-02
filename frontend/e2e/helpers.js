@@ -1,6 +1,6 @@
 import { expect } from "@playwright/test";
 
-export const API = process.env.E2E_API_URL || "http://localhost:8000/api/v1";
+export const API = process.env.E2E_API_URL || "http://localhost:8100/api/v1";
 
 /** A username nobody has used yet (letters, digits and _ only, like the backend requires). */
 export function uniqueUser(prefix = "e2e") {
@@ -42,7 +42,7 @@ export async function ensurePlaces(request) {
   const res = await request.get(`${API}/places`);
   const places = await res.json();
   if (places.some((p) => p.name === "Balboa Park")) return;
-  throw new Error("No sample places found. Run `python scripts/seed.py` in the backend folder first.");
+  throw new Error("No sample places found. The e2e backend seeds itself (backend/scripts/seed.py).");
 }
 
 /** Fail if the page is wider than the screen (horizontal scrolling = broken mobile layout). */

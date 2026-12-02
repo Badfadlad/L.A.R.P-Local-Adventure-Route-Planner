@@ -5,9 +5,10 @@
 # ======================================================================
 
 from fastapi import HTTPException, status
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import Place
+from app.models import Bookmark, Place, Review, TripStop
 from app.repository import place as place_repo
 from app.schemas.place import PlaceCreate, PlaceSearchParams, PlaceUpdate
 
@@ -35,4 +36,18 @@ def update_place(db: Session, place_id: int, data: PlaceUpdate):
 
 def delete_place(db: Session, place_id: int):
     place = get_place(db, place_id)
+    in_use = db.scalar(
+        select(
+            or_(
+                exists().where(TripStop.place_id == place_id),
+                exists().where(Bookmark.place_id == place_id),
+                exists().where(Review.place_id == place_id),
+            )
+        )
+    )
+    if in_use:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Place is used by trips, bookmarks or reviews and cannot be deleted",
+        )
     place_repo.delete(db, place)

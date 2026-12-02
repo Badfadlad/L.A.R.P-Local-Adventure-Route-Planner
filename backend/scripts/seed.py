@@ -6,7 +6,7 @@
 
 """Fill the database with sample San Diego places (from our Figma designs).
 
-Run from the project root:
+Run from the backend folder, after `alembic upgrade head`:
     python scripts/seed.py
 
 Safe to run more than once - places that already exist (same name + city) are skipped.
@@ -17,7 +17,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from app.core.database import SessionLocal, init_db  # noqa: E402
+from app.core.database import SessionLocal, engine  # noqa: E402
+from app.core.migrations import check_database_is_current  # noqa: E402
 from app.models import Place, PlaceCategory  # noqa: E402
 
 SAMPLE_PLACES = [
@@ -52,7 +53,6 @@ SAMPLE_PLACES = [
 
 
 def seed() -> None:
-    init_db()
     db = SessionLocal()
     try:
         added = 0
@@ -68,4 +68,10 @@ def seed() -> None:
 
 
 if __name__ == "__main__":
+    try:
+        check_database_is_current(engine)
+    except RuntimeError as error:
+        print(f"{error}")
+        print("Run `alembic upgrade head` first, then seed again.")
+        sys.exit(1)
     seed()

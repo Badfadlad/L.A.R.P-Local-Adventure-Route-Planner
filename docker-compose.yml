@@ -27,8 +27,9 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgresql+psycopg://larp:${POSTGRES_PASSWORD:-larp-dev-password}@db:5432/larp
-      # Change this in a .env file next to this one for anything real.
-      SECRET_KEY: ${SECRET_KEY:-dev-only-secret-change-me}
+      # Required: set it in the .env file next to this one (see .env.example).
+      # At least 32 characters and not a placeholder, or the backend refuses to start.
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in the repo-root .env (see .env.example)}
       CORS_ORIGINS: https://localhost
     depends_on:
       db:

@@ -19,7 +19,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.routes import api_router
-from app.core.database import init_db
+from app.core.database import engine
+from app.core.migrations import check_database_is_current, is_in_memory_sqlite
 from app.core.settings import settings
 
 logger = logging.getLogger("app.requests")
@@ -31,9 +32,11 @@ logger.setLevel(logging.INFO)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create database tables on startup (fine for a class project;
-    # a production app would use migrations, e.g. Alembic).
-    init_db()
+    # Tables are created by Alembic migrations (`alembic upgrade head`), never at
+    # startup. Refuse to run against a database that is not up to date.
+    # (Skipped for in-memory SQLite, which tests build with create_all.)
+    if not is_in_memory_sqlite(settings.DATABASE_URL):
+        check_database_is_current(engine)
     yield
 
 

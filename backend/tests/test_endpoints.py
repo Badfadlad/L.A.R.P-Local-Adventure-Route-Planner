@@ -33,8 +33,8 @@ def place(db):
 # --- /places -------------------------------------------------------------
 
 
-def test_create_place(client):
-    response = client.post(PLACES, json={"name": "Sunset Cliffs", "category": "viewpoint", "city": "San Diego"})
+def test_create_place(client, admin_headers):
+    response = client.post(PLACES, headers=admin_headers, json={"name": "Sunset Cliffs", "category": "viewpoint", "city": "San Diego"})
     assert response.status_code == 201
     assert response.json()["name"] == "Sunset Cliffs"
 
@@ -55,14 +55,14 @@ def test_get_missing_place_is_404(client):
     assert client.get(f"{PLACES}/999").status_code == 404
 
 
-def test_update_place(client, place):
-    response = client.patch(f"{PLACES}/{place.id}", json={"estimated_cost": 5})
+def test_update_place(client, admin_headers, place):
+    response = client.patch(f"{PLACES}/{place.id}", headers=admin_headers, json={"estimated_cost": 5})
     assert response.status_code == 200
     assert response.json()["estimated_cost"] == 5
 
 
-def test_delete_place(client, place):
-    assert client.delete(f"{PLACES}/{place.id}").status_code == 204
+def test_delete_place(client, admin_headers, place):
+    assert client.delete(f"{PLACES}/{place.id}", headers=admin_headers).status_code == 204
     assert client.get(f"{PLACES}/{place.id}").status_code == 404
 
 
@@ -176,7 +176,7 @@ def test_edit_profile(client, auth_headers):
 
 
 def test_edit_profile_email_taken_is_409(client, auth_headers, other_user):
-    response = client.patch(f"{USERS}/me", headers=auth_headers, json={"email": other_user.email})
+    response = client.patch(f"{USERS}/me", headers=auth_headers, json={"email": other_user.email, "current_password": "password123"})
     assert response.status_code == 409
 
 
