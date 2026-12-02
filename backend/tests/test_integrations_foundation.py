@@ -16,7 +16,7 @@ from app.integrations.http import make_client, redact, request_json
 from app.integrations.registry import anthropic_available, call_with_fallback, google_maps_available
 from app.integrations.usage import DailyCallCounter
 
-SECRET = "AIzaSyFAKE-test-key-0123456789abcdef"
+SECRET = "test-google-maps-key-value"
 URL = "https://maps.example.test/v1/things"
 KEY_NAMES = ("GOOGLE_MAPS_SERVER_KEY", "GOOGLE_MAPS_BROWSER_KEY", "ANTHROPIC_API_KEY")
 

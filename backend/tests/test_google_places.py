@@ -29,7 +29,7 @@ from app.services import enrich as enrich_service
 from app.services import google_places as google_service
 from app.services import recommend as recommend_service
 
-KEY = "AIzaSyFAKE-google-server-key-0123456789"
+KEY = "test-google-server-key"
 URL = "/api/v1/recommendations"
 PID = "ChIJmuseum_AAAA1111"
 PID2 = "ChIJtacos__BBBB2222"

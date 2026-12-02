@@ -14,7 +14,7 @@ from app.integrations.base import ProviderError
 from app.integrations.intent_llm import SYSTEM_PROMPT, AnthropicIntentParser, build_client
 from app.schemas.intent import PlanIntent
 
-KEY = "sk-test-FAKE-anthropic-key-0123456789"
+KEY = "test-anthropic-key-value"
 PROMPT = "romantic dinner for two in north park, my secret plan"
 REQUEST = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
 
