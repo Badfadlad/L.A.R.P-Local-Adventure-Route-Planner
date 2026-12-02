@@ -14,7 +14,8 @@ import { discoverHref, isEmptyIntent, summarizeIntent } from "@/lib/intent";
 import { CATEGORY_LABELS, formatCost, placeHref, placeName } from "@/lib/places";
 
 /** Inline results under the home-page prompt: what we understood, ranked places, and why. */
-export default function Recommendations({ result, loading, error }) {
+export default function Recommendations({ result, loading, error, planning = false, planError = "" }) {
+  const { isAuthenticated } = useAuth();
   const [status, setStatus] = useState("");
   if (!loading && !error && !result) return null;
   const summary = summarizeIntent(result?.intent);
@@ -47,6 +48,22 @@ export default function Recommendations({ result, loading, error }) {
               <p className="mt-2 text-muted-foreground">We couldn&apos;t pick out details, so here are popular spots.</p>
             ) : (
               summary && <p className="mt-2 text-muted-foreground">{summary}</p>
+            )}
+            {planning && (
+              <p role="status" className="mt-3 rounded-xl bg-brand-soft p-3 text-sm font-medium text-brand">
+                Planning your day…
+              </p>
+            )}
+            {planError && (
+              <p role="alert" className="mt-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                {planError}
+              </p>
+            )}
+            {!isAuthenticated && result.results.length > 0 && (
+              <Link href="/login" className={buttonVariants({ className: "mt-3" })}>
+                Log in to plan your day
+                <ArrowRight aria-hidden="true" />
+              </Link>
             )}
             {status && (
               <p role="status" className="mt-3 rounded-xl bg-brand-soft p-3 text-sm text-brand">

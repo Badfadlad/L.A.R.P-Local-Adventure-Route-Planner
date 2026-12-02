@@ -26,6 +26,7 @@ import {
   parseTime,
   routeFromTrip,
 } from "@/lib/route";
+import AddStopPanel from "./AddStopPanel";
 import BudgetCard from "./BudgetCard";
 import DaySchedule from "./DaySchedule";
 import StopCard from "./StopCard";
@@ -173,8 +174,10 @@ export default function RouteBuilder() {
       setRoute(routeFromTrip(data));
       if (data.status === "planned") await fetchRoute(trip.id);
       if (successText) setStatus(successText);
+      return true;
     } catch (err) {
       setError(getErrorMessage(err));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -362,6 +365,14 @@ export default function RouteBuilder() {
                 <Sparkles aria-hidden="true" />
                 Optimize my route
               </Button>
+            )}
+            {!readOnly && (
+              <AddStopPanel
+                key={trip.id}
+                trip={trip}
+                disabled={saving}
+                addStop={(placeId) => mutate(() => tripsApi.addStop(trip.id, { place_id: placeId }), "Stop added.")}
+              />
             )}
           </CardContent>
         </Card>
