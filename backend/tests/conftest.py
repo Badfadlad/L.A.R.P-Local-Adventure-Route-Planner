@@ -43,6 +43,7 @@ from app.core.database import Base, get_db
 from app.core.settings import settings
 from app.integrations import usage
 from app.services import recommend as recommend_service
+from app.services import google_places as google_places_service
 from app.main import app
 from app.models import User
 
@@ -127,9 +128,11 @@ def _no_external_services(monkeypatch):
         monkeypatch.setattr(logging.getLogger(name), "propagate", True)
     usage.reset()
     recommend_service.limiter.reset()
+    google_places_service.forget_recent()
     yield
     usage.reset()
     recommend_service.limiter.reset()
+    google_places_service.forget_recent()
 
 
 def _blocked(*args, **kwargs):

@@ -6,9 +6,10 @@
 
 from datetime import date, datetime, time
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.enums import TransportMode, TripStatus
+from app.schemas.intent import PlanIntent
 from app.schemas.place import PlaceSummary
 
 # ---------------------------------------------------------------- Trip stops
@@ -143,3 +144,28 @@ class TripRead(TripSummary):
     # Display-only estimate (not stored): lets the page render without a POST /route.
     legs: list[RouteLeg] = Field(default_factory=list, validation_alias="route_legs")
     overall_rating: float | None = None
+
+
+# ---------------------------------------------------------------- Plan my day
+
+
+class PlanCandidate(BaseModel):
+    """One result from POST /recommendations, by reference: ours by id, or Google's by place id."""
+
+    place_id: int | None = None
+    google_place_id: str | None = Field(default=None, max_length=300)
+
+    @model_validator(mode="after")
+    def _exactly_one(self):
+        if (self.place_id is None) == (self.google_place_id is None):
+            raise ValueError("Give either place_id or google_place_id")
+        return self
+
+
+class PlanTripRequest(BaseModel):
+    """POST /trips/plan: the prompt, what we understood from it, and its results in ranked order.
+    Nothing is searched again; the trip is built from these results."""
+
+    prompt: str = Field(min_length=1, max_length=300)
+    intent: PlanIntent
+    candidates: list[PlanCandidate] = Field(min_length=1, max_length=20)

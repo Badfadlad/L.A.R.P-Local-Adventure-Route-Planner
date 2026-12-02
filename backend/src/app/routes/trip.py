@@ -10,10 +10,11 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import get_current_user, get_db
 from app.models import TripStatus, User
 from app.schemas.trip import (
-    RouteRead, TripCreate, TripRead, TripStopCreate, TripStopRead, TripStopReorder,
+    PlanTripRequest, RouteRead, TripCreate, TripRead, TripStopCreate, TripStopRead, TripStopReorder,
     TripStopUpdate, TripSummary, TripUpdate,
 )
 from app.services import enrich
+from app.services import plan as plan_service
 from app.services import trip as trip_service
 
 router = APIRouter(prefix="/trips", tags=["trips"])
@@ -40,6 +41,13 @@ def get_trip(trip_id: int, user_id: int = Depends(_user_id), db: Session = Depen
 @router.post("", response_model=TripRead, status_code=status.HTTP_201_CREATED)
 def create_trip(data: TripCreate, user_id: int = Depends(_user_id), db: Session = Depends(get_db)):
     return trip_service.create_trip(db, user_id, data)
+
+
+@router.post("/plan", response_model=TripRead, status_code=status.HTTP_201_CREATED)
+def plan_trip(data: PlanTripRequest, user_id: int = Depends(_user_id), db: Session = Depends(get_db)):
+    """Plan my day: build a trip from a home-page prompt and the results it already returned.
+    No new search; all or nothing. Names aren't looked up here (the Route Builder loads the trip)."""
+    return plan_service.plan_trip(db, user_id, data)
 
 
 @router.patch("/{trip_id}", response_model=TripRead)
