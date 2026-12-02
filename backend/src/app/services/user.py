@@ -3,7 +3,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.auth import hash_password
+from app.core.auth import hash_password, verify_password
 from app.models import Bookmark, Review, Trip
 from app.repository import user as repo
 from app.schemas.user import UserCreate, UserUpdate
@@ -55,14 +55,22 @@ def update_user(db: Session, user_id: int, data: UserUpdate):
     changes = data.model_dump(exclude_unset=True)
     if "email" in changes and changes["email"] is None:
         raise HTTPException(422, "Email cannot be empty")
-    if "email" in changes and changes["email"] != user.email:
-        if repo.get_by_email(db, changes["email"]):
-            raise HTTPException(409, "Email already exists")
-    if "password" in changes:
-        password = changes.pop("password")
-        if password is None:
-            raise HTTPException(422, "Password cannot be empty")
-        changes["hashed_password"] = hash_password(password)
+    if "password" in changes and changes["password"] is None:
+        raise HTTPException(422, "Password cannot be empty")
+
+    # Changing the email or the password needs the current password (same error
+    # whether it is missing or wrong).
+    current_password = changes.pop("current_password", None)
+    email_changing = "email" in changes and changes["email"] != user.email
+    password_changing = "password" in changes
+    if email_changing or password_changing:
+        if not current_password or not verify_password(current_password, user.hashed_password):
+            raise HTTPException(400, "Current password is missing or incorrect")
+
+    if email_changing and repo.get_by_email(db, changes["email"]):
+        raise HTTPException(409, "Email already exists")
+    if password_changing:
+        changes["hashed_password"] = hash_password(changes.pop("password"))
     try:
         return repo.update(db, user, changes)
     except IntegrityError:

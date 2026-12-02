@@ -1,0 +1,161 @@
+# ======================================================================
+# OWNER:  Person 4
+# PART:   Phase 0 security fixes - tests
+# STATUS: DONE
+# ======================================================================
+
+"""Alembic migration tests. Every test uses its own SQLite file under tmp_path."""
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.runtime.migration import MigrationContext
+from sqlalchemy import create_engine, inspect, text
+
+import app.models  # noqa: F401
+from app.core.database import Base
+from app.core.migrations import (
+    alembic_config,
+    check_database_is_current,
+    current_revision,
+    head_revision,
+    is_in_memory_sqlite,
+    mask_url,
+)
+
+TABLES = ["users", "places", "trips", "trip_stops", "bookmarks", "reviews"]
+
+
+@pytest.fixture()
+def url(tmp_path):
+    return f"sqlite:///{(tmp_path / 'test.db').as_posix()}"
+
+
+@pytest.fixture()
+def engine(url):
+    engine = create_engine(url)
+    yield engine
+    engine.dispose()
+
+
+def counts(engine):
+    with engine.connect() as conn:
+        return {t: conn.execute(text(f"SELECT COUNT(*) FROM {t}")).scalar() for t in TABLES}
+
+
+def insert_sample_rows(engine):
+    with engine.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO users (id, username, email, hashed_password, created_at) "
+            "VALUES (1, 'u1', 'u1@example.com', 'x', '2026-01-01 00:00:00')"
+        ))
+        conn.execute(text(
+            "INSERT INTO places (id, name, category, city, estimated_cost, created_at) "
+            "VALUES (1, 'Park', 'park', 'San Diego', 0, '2026-01-01 00:00:00')"
+        ))
+        conn.execute(text(
+            "INSERT INTO trips (id, user_id, name, transport_mode, status, created_at, updated_at) "
+            "VALUES (1, 1, 'Trip', 'walking', 'planned', '2026-01-01 00:00:00', '2026-01-01 00:00:00')"
+        ))
+        conn.execute(text("INSERT INTO trip_stops (id, trip_id, place_id, position) VALUES (1, 1, 1, 1)"))
+        conn.execute(text(
+            "INSERT INTO bookmarks (id, user_id, place_id, created_at) VALUES (1, 1, 1, '2026-01-01 00:00:00')"
+        ))
+        conn.execute(text(
+            "INSERT INTO reviews (id, user_id, place_id, trip_id, rating, created_at) "
+            "VALUES (1, 1, 1, 1, 5, '2026-01-01 00:00:00')"
+        ))
+
+
+def test_upgrade_empty_database_matches_models(url, engine):
+    command.upgrade(alembic_config(url), "head")
+    inspector = inspect(engine)
+    assert set(TABLES) | {"alembic_version"} <= set(inspector.get_table_names())
+    column = next(c for c in inspector.get_columns("users") if c["name"] == "is_admin")
+    assert column["nullable"] is False
+    with engine.connect() as conn:
+        diffs = compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True}), Base.metadata)
+    assert diffs == []
+
+
+def test_upgrade_downgrade_keeps_data(url, engine):
+    config = alembic_config(url)
+    command.upgrade(config, "0001_baseline")
+    insert_sample_rows(engine)
+    expected = counts(engine)
+    assert all(n == 1 for n in expected.values())
+
+    command.upgrade(config, "head")
+    assert counts(engine) == expected
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT is_admin FROM users WHERE id = 1")).scalar() == 0
+
+    command.downgrade(config, "0001_baseline")
+    assert counts(engine) == expected
+    assert "is_admin" not in {c["name"] for c in inspect(engine).get_columns("users")}
+
+    command.upgrade(config, "head")
+    assert counts(engine) == expected
+
+
+def test_pre_alembic_database_can_be_stamped_then_upgraded(url, engine):
+    config = alembic_config(url)
+    command.upgrade(config, "0001_baseline")
+    insert_sample_rows(engine)
+    expected = counts(engine)
+    with engine.begin() as conn:
+        conn.execute(text("DROP TABLE alembic_version"))  # now looks like an old create_all database
+
+    command.stamp(config, "0001_baseline")
+    command.upgrade(config, "head")
+    assert "is_admin" in {c["name"] for c in inspect(engine).get_columns("users")}
+    assert counts(engine) == expected
+
+
+def test_downgrade_to_base_removes_application_tables(url, engine):
+    config = alembic_config(url)
+    command.upgrade(config, "head")
+    command.downgrade(config, "base")
+    assert not set(TABLES) & set(inspect(engine).get_table_names())
+
+
+def test_check_database_is_current(url, engine):
+    config = alembic_config(url)
+    command.upgrade(config, "0001_baseline")
+    with pytest.raises(RuntimeError, match="alembic upgrade head"):
+        check_database_is_current(engine)
+    command.upgrade(config, "head")
+    check_database_is_current(engine)
+    assert current_revision(engine) == head_revision() == "0002_user_is_admin"
+
+
+def test_url_helpers():
+    assert is_in_memory_sqlite("sqlite://")
+    assert is_in_memory_sqlite("sqlite:///:memory:")
+    assert not is_in_memory_sqlite("sqlite:///./larp.db")
+    assert "secret" not in mask_url("postgresql+psycopg://larp:secret@db:5432/larp")
+
+
+def _load_migrate_script():
+    path = Path(__file__).resolve().parents[1] / "scripts" / "migrate.py"
+    spec = importlib.util.spec_from_file_location("script_migrate", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_migrate_script_upgrades_fresh_database(url, engine):
+    assert _load_migrate_script().migrate(url) == 0
+    assert current_revision(engine) == head_revision()
+    # Running it again is harmless.
+    assert _load_migrate_script().migrate(url) == 0
+
+
+def test_migrate_script_refuses_pre_alembic_database(url, engine, capsys):
+    Base.metadata.create_all(bind=engine)  # what the old init_db() did
+    assert _load_migrate_script().migrate(url) == 1
+    assert "alembic stamp 0001_baseline" in capsys.readouterr().out
+    assert "alembic_version" not in inspect(engine).get_table_names()

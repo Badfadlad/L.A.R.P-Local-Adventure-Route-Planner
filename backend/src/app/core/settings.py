@@ -14,11 +14,25 @@ Anywhere in the app, import the shared instance:
 
 from functools import lru_cache
 
+from pydantic import ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Values that appear in docs/examples and must never be used as a real signing key.
+_PLACEHOLDER_SECRETS = {
+    "change-me",
+    "changeme",
+    "dev-only-secret-change-me",
+    "replace-with-a-long-random-string",
+    "secret",
+    "your-secret-key",
+}
+_MIN_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
 
     APP_NAME: str = "LARP API"
     DEBUG: bool = False
@@ -27,13 +41,28 @@ class Settings(BaseSettings):
     # SQLite by default so nobody has to install a database server.
     DATABASE_URL: str = "sqlite:///./larp.db"
 
-    # Auth (used by Part 5)
-    SECRET_KEY: str = "change-me"
+    # Auth (used by Part 5). Required: there is deliberately no default.
+    SECRET_KEY: str
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
     # CORS (used by Part 5) - comma-separated string in .env
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
+
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def _check_secret_key(cls, value: str) -> str:
+        how = (
+            'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))" '
+            "and put it in backend/.env as SECRET_KEY=..."
+        )
+        if not value.strip():
+            raise ValueError(f"SECRET_KEY must not be empty. {how}")
+        if len(value) < _MIN_SECRET_LENGTH:
+            raise ValueError(f"SECRET_KEY must be at least {_MIN_SECRET_LENGTH} characters long. {how}")
+        if value.strip().lower() in _PLACEHOLDER_SECRETS:
+            raise ValueError(f"SECRET_KEY is a known placeholder value and cannot be used. {how}")
+        return value
 
     @property
     def cors_origins_list(self) -> list[str]:
@@ -42,7 +71,15 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    message = None
+    try:
+        return Settings()
+    except ValidationError as error:
+        # Keep only the text (it hides the rejected input). ValidationError.errors()
+        # and .json() still carry the raw value, so it must not stay attached to
+        # the exception we raise below as __cause__ or __context__.
+        message = str(error)
+    raise RuntimeError(f"Invalid configuration:\n{message}")
 
 
 settings = get_settings()

@@ -12,6 +12,8 @@
 `Authorization: Bearer <token>` header and returns the logged-in User
 (or responds 401 if the token is missing/invalid).
 
+`get_current_admin` does the same but also responds 403 unless the user is an admin.
+
     from app.core.dependencies import get_current_user
     from app.models import User
 
@@ -60,4 +62,14 @@ def get_current_user(
     return user
 
 
-__all__ = ["get_db", "get_current_user", "oauth2_scheme"]
+def get_current_admin(user: User = Depends(get_current_user)) -> User:
+    """Return the logged-in User if they are an admin, or raise 403.
+
+    The flag is read from the database on every request (never from the token),
+    so removing admin rights takes effect immediately."""
+    if not user.is_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin privileges required")
+    return user
+
+
+__all__ = ["get_db", "get_current_user", "get_current_admin", "oauth2_scheme"]

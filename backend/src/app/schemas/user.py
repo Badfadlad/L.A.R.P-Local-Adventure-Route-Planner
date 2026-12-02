@@ -38,6 +38,8 @@ class UserUpdate(BaseModel):
     bio: str | None = Field(default=None, max_length=500)
     home_city: str | None = Field(default=None, max_length=100)
     password: str | None = Field(default=None, min_length=8, max_length=128)
+    # Required when changing the email or the password.
+    current_password: str | None = Field(default=None, max_length=128)
 
 
 class UserRead(UserBase):
@@ -46,6 +48,19 @@ class UserRead(UserBase):
     model_config = ConfigDict(from_attributes=True)  # Pydantic v2 version of `orm_mode = True`
 
     id: int
+    created_at: datetime
+
+
+class UserPublic(BaseModel):
+    """What other people may see about a user: no email."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+    display_name: str | None = None
+    bio: str | None = None
+    home_city: str | None = None
     created_at: datetime
 
 

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user, get_db
 from app.models import User
-from app.schemas.user import UserCreate, UserProfile, UserRead, UserUpdate
+from app.schemas.user import UserCreate, UserProfile, UserPublic, UserRead, UserUpdate
 from app.services import user as service
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -36,6 +36,6 @@ def delete_profile(user_id: int = Depends(_user_id), db: Session = Depends(get_d
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/{user_id}", response_model=UserRead)
+@router.get("/{user_id}", response_model=UserPublic)
 def view_user(user_id: int, db: Session = Depends(get_db)):
     return service.get_user(db, user_id)

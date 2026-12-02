@@ -146,14 +146,17 @@ def test_update_user_only_changes_given_fields(db, user):
 
 
 def test_update_user_email(db, user):
-    updated = user_service.update_user(db, user.id, UserUpdate(email="new@example.com"))
+    updated = user_service.update_user(db, user.id, UserUpdate(email="new@example.com", current_password="password123"))
     assert updated.email == "new@example.com"
     # keeping your own email isn't a conflict
     assert user_service.update_user(db, user.id, UserUpdate(email="new@example.com")).email == "new@example.com"
 
 
 def test_update_user_email_taken_is_409(db, user, other_user):
-    assert_status(409, user_service.update_user, db, user.id, UserUpdate(email=other_user.email))
+    assert_status(
+        409, user_service.update_user, db, user.id,
+        UserUpdate(email=other_user.email, current_password="password123"),
+    )
 
 
 def test_update_user_empty_email_or_password_is_422(db, user):
@@ -162,7 +165,7 @@ def test_update_user_empty_email_or_password_is_422(db, user):
 
 
 def test_update_user_password(db, user):
-    updated = user_service.update_user(db, user.id, UserUpdate(password="new-password-456"))
+    updated = user_service.update_user(db, user.id, UserUpdate(password="new-password-456", current_password="password123"))
     assert verify_password("new-password-456", updated.hashed_password)
     assert not verify_password("password123", updated.hashed_password)
 

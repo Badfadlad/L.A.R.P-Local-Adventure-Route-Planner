@@ -36,6 +36,8 @@ const nextConfig = {
   partialPrefetching: true,
   // Smaller self-contained build for the Docker image.
   output: "standalone",
+  // Playwright builds into its own folder so it never overwrites a normal `.next`.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false, // don't advertise "X-Powered-By: Next.js"
   devIndicators: false,
   turbopack: {
