@@ -131,6 +131,15 @@ Jest needs at least 50% coverage for statements, branches, functions and lines. 
 
 The Playwright tests are our integration tests. They run the real frontend against the real backend in five browsers. They use their own ports (3100 and 8100) and their own test database (`backend/e2e.db`), so they never touch your dev data.
 
+## Security
+
+- Login uses JWT tokens.
+- `SECRET_KEY` must be strong. Short keys and placeholders like change-me are rejected. If none is set, Docker generates one.
+- Only admins can add, edit or delete places.
+- Changing your email or password needs your current password.
+- API keys stay on the backend. Only the restricted browser map key reaches the browser, and `.env` is never committed.
+- We store Google data only as allowed: place IDs, our own category and temporary coordinates, not names or addresses.
+
 ## Known limitations
 
 - The Google map uses Google's `DEMO_MAP_ID` (needed for the map markers). It is meant for development, so the map has the default Google style.
