@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getErrorMessage, tripsApi } from "@/api/api";
 import { useAuth } from "@/context/AuthContext";
+import { formatCost } from "@/lib/places";
 
 export default function TripList() {
   const { isAuthenticated, loading: authLoading } = useAuth();
@@ -56,7 +57,7 @@ export default function TripList() {
             </CardHeader>
             <CardContent className="text-sm">
               <p>{trip.stop_count} stop{trip.stop_count === 1 ? "" : "s"}</p>
-              <p>${trip.estimated_total.toFixed(2)} estimated</p>
+              <p>{formatCost(trip.estimated_total)} estimated</p>
             </CardContent>
           </Card>
         ))}
