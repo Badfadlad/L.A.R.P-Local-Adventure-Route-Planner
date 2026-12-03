@@ -9,8 +9,18 @@ import { CATEGORY_LABELS, toggleChip } from "@/lib/places";
 const titleCase = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 
 // Which Discover chip to open for a category. Parks first, as the page always did.
-const CHIP_FOR_CATEGORY = { park: "park", food: "food", cafe: "cafe", beach: "beach", activity: "activity" };
-const CHIP_PRIORITY = ["park", "food", "cafe", "beach", "activity"];
+const CHIP_FOR_CATEGORY = {
+  park: "park",
+  food: "food",
+  cafe: "cafe",
+  beach: "beach",
+  activity: "activity",
+  museum: "museum",
+  viewpoint: "viewpoint",
+  nightlife: "nightlife",
+  shop: "shop",
+};
+const CHIP_PRIORITY = ["park", "food", "cafe", "beach", "activity", "museum", "viewpoint", "nightlife", "shop"];
 
 /** "North Park · Food, Museum · Dinner · Romantic · Under $70" */
 export function summarizeIntent(intent) {

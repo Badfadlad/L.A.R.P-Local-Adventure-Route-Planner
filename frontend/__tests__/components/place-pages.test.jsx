@@ -204,7 +204,11 @@ describe("local place page", () => {
     expect(screen.getByText("Lovely")).toBeInTheDocument();
     expect(screen.getByText("Free")).toBeInTheDocument();
     expect(screen.queryByLabelText("Google Maps")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /open in google maps/i })).not.toBeInTheDocument();
+    // Our own places get a plain Google Maps search link (no API key, no Google data stored).
+    expect(screen.getByRole("link", { name: /open in google maps/i })).toHaveAttribute(
+      "href",
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`Balboa Park, ${local.city || "San Diego"}`)}`
+    );
     expect(placesApi.get).toHaveBeenCalledWith("1");
   });
 

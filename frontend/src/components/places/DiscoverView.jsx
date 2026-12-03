@@ -42,7 +42,7 @@ export default function DiscoverView() {
   const [busyId, setBusyId] = useState(null);
   const [hoverId, setHoverId] = useState(null);
 
-  const params = useMemo(() => ({ ...chipsToParams(chips), ...(query ? { q: query } : {}), limit: 50 }), [chips, query]);
+  const params = useMemo(() => ({ ...chipsToParams(chips), ...(query ? { q: query } : {}), limit: 200 }), [chips, query]);
   const requestKey = JSON.stringify(params);
   const loading = results.key !== requestKey;
   const { places, error } = loading ? { places: [], error: "" } : results;

@@ -30,7 +30,7 @@ docker compose up --build
 
 Open https://localhost. The certificate is local, so your browser will warn you the first time. Accept it and continue. The API docs are at https://localhost/docs.
 
-On the first run, the database is created, migrations run, and 9 sample San Diego places are added. The backend also creates a `SECRET_KEY` and keeps it in the `backend-secret` volume, so you don't need a `.env` file.
+On the first run, the database is created, migrations run, and 136 sample San Diego places are added. The backend also creates a `SECRET_KEY` and keeps it in the `backend-secret` volume, so you don't need a `.env` file.
 
 To stop the app:
 

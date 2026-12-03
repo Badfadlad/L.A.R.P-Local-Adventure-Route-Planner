@@ -32,8 +32,9 @@ def _score(place: Place, intent: PlanIntent) -> ScoredPlace:
             score += 2
             reasons.append(f"Mentions {keyword}")
 
+    # Being where the user asked counts for more than a word match (e.g. "coffee" in a diner's name).
     if intent.area and place.neighborhood and intent.area.lower() == place.neighborhood.lower():
-        score += 2
+        score += 3
         reasons.append(f"In {place.neighborhood}")
 
     if intent.budget_total is not None:
@@ -56,10 +57,25 @@ def search(db: Session, intent: PlanIntent, limit: int = MAX_RESULTS) -> list[Sc
     places = db.scalars(
         select(Place).where(Place.source == "local").options(selectinload(Place.reviews))
     ).all()
-    scored = sorted((_score(p, intent) for p in places), key=lambda s: (-s.score, (s.place.name or "").lower()))
+    def rank(s: ScoredPlace):
+        return (-s.score, (s.place.name or "").lower())
+
+    scored = sorted((_score(p, intent) for p in places), key=rank)
     matches = [s for s in scored if s.score > 0]
     if matches:
-        return matches[:limit]
+        # Keep the best place of every category the prompt asked for, so one busy category
+        # (e.g. the many museums in Balboa Park) can't push lunch out of the results.
+        picked = []
+        for category in intent.categories:
+            best = next((s for s in matches if s.place.category == category), None)
+            if best is not None and best not in picked:
+                picked.append(best)
+        for s in matches:
+            if len(picked) >= limit:
+                break
+            if s not in picked:
+                picked.append(s)
+        return sorted(picked[:limit], key=rank)
     # Nothing matched: still show some of our places rather than an empty page.
     for item in scored[:limit]:
         item.reasons = item.reasons or ["Part of our curated San Diego list"]
