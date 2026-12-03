@@ -6,7 +6,7 @@ import { bookmarksApi, getErrorMessage, placesApi, reviewsApi } from "@/api/api"
 import { useAuth } from "@/context/AuthContext";
 import { ALREADY_IN_TRIP, addPlaceToActiveTrip } from "@/lib/activeTrip";
 import RequireLogin from "@/components/RequireLogin";
-import { CATEGORY_LABELS, isGooglePlaceId, placeName, priceLevelText } from "@/lib/places";
+import { CATEGORY_LABELS, googleMapsUrl, isGooglePlaceId, placeName, priceLevelText } from "@/lib/places";
 import PlaceDetails from "./PlaceDetails";
 import StarRating from "@/components/profile/StarRating";
 
@@ -112,7 +112,7 @@ export function LocalPlacePage({ id }) {
     cost: place.estimated_cost,
     costIsEstimate: place.cost_is_estimate,
     description: place.description,
-    mapsUrl: place.maps_url,
+    mapsUrl: googleMapsUrl(place),
     latitude: place.latitude,
     longitude: place.longitude,
     place,

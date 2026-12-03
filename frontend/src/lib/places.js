@@ -25,6 +25,10 @@ export const FILTER_CHIPS = [
   { id: "park", label: "Parks", params: { category: "park" } },
   { id: "activity", label: "Activities", params: { category: "activity" } },
   { id: "beach", label: "Beaches", params: { category: "beach" } },
+  { id: "museum", label: "Museums", params: { category: "museum" } },
+  { id: "viewpoint", label: "Views", params: { category: "viewpoint" } },
+  { id: "nightlife", label: "Nightlife", params: { category: "nightlife" } },
+  { id: "shop", label: "Shopping", params: { category: "shop" } },
   { id: "under25", label: "Under $25", params: { max_cost: 25 }, variant: "price" },
   { id: "free", label: "Free", params: { max_cost: 0 }, variant: "price" },
 ];
@@ -134,6 +138,20 @@ const GOOGLE_PLACE_ID = /^[A-Za-z0-9_-]{10,256}$/; // the same rule as the backe
 /** Is this a plausible Google place id? (Checked before any API call.) */
 export function isGooglePlaceId(value) {
   return typeof value === "string" && GOOGLE_PLACE_ID.test(value);
+}
+
+/**
+ * A Google Maps link for a place: Google's own link when we have one, otherwise a
+ * search for our place's name (or its coordinates). No API key needed.
+ */
+export function googleMapsUrl(place) {
+  if (!place) return null;
+  if (place.maps_url) return place.maps_url;
+  const name = place.name?.trim();
+  let query = null;
+  if (name) query = [name, place.city || "San Diego"].join(", ");
+  else if (place.latitude != null && place.longitude != null) query = `${place.latitude},${place.longitude}`;
+  return query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : null;
 }
 
 /** Link to a place page: `{ id }` for one of ours, `{ google }` for a live Google place. */

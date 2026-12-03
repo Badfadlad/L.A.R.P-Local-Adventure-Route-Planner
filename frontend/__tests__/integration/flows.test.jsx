@@ -128,7 +128,7 @@ describe("Discover page (data fetching)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Food" }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Balboa Park" })).not.toBeInTheDocument());
     expect(screen.getByRole("heading", { name: "The Prado" })).toBeInTheDocument();
-    expect(http.get).toHaveBeenLastCalledWith("/places", { params: { category: "food", limit: 50 } });
+    expect(http.get).toHaveBeenLastCalledWith("/places", { params: { category: "food", limit: 200 } });
   });
 
   test("filters from the homepage URL are applied", async () => {
@@ -140,7 +140,7 @@ describe("Discover page (data fetching)", () => {
       </AuthProvider>
     );
     await screen.findByRole("heading", { name: "Balboa Park" });
-    expect(http.get).toHaveBeenCalledWith("/places", { params: { category: "park", max_cost: 25, limit: 50 } });
+    expect(http.get).toHaveBeenCalledWith("/places", { params: { category: "park", max_cost: 25, limit: 200 } });
     expect(screen.getByRole("button", { name: "Parks" })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -154,7 +154,7 @@ describe("Discover page (data fetching)", () => {
     await userEvent.type(screen.getByRole("searchbox", { name: /search places/i }), "  garden  ");
     await userEvent.click(screen.getByRole("button", { name: "Search" }));
     await waitFor(() =>
-      expect(http.get).toHaveBeenLastCalledWith("/places", { params: { q: "garden", limit: 50 } })
+      expect(http.get).toHaveBeenLastCalledWith("/places", { params: { q: "garden", limit: 200 } })
     );
     expect(await screen.findByText(/no places match/i)).toBeInTheDocument();
   });

@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Bookmark, BookmarkCheck, Check, Plus, Star } from "lucide-react";
+import { Bookmark, BookmarkCheck, Check, Map as MapIcon, Plus, Star } from "lucide-react";
 import { cn } from "cn";
-import { Button } from "@/components/ui/button";
-import { formatCost, placeHref, placeName, placeSubtitle } from "@/lib/places";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { formatCost, googleMapsUrl, placeHref, placeName, placeSubtitle } from "@/lib/places";
 import PlaceImage from "./PlaceImage";
 
 /**
@@ -21,6 +21,7 @@ export default function PlaceCard({
   highlighted = false,
   onHover,
 }) {
+  const mapsUrl = googleMapsUrl(place);
   return (
     <article
       onMouseEnter={() => onHover?.(place.id)}
@@ -61,17 +62,32 @@ export default function PlaceCard({
       </div>
 
       <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
-        {onToggleBookmark && (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => onToggleBookmark(place)}
-            aria-pressed={bookmarked}
-            aria-label={bookmarked ? `Remove ${placeName(place)} from bookmarks` : `Bookmark ${placeName(place)}`}
-          >
-            {bookmarked ? <BookmarkCheck className="text-brand" /> : <Bookmark />}
-          </Button>
-        )}
+        {/* Map link and bookmark share a row, so the card stays short on phones. */}
+        <div className="flex items-center">
+          {mapsUrl && (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ variant: "ghost", size: "icon" })}
+              aria-label={`Open ${placeName(place)} in Google Maps`}
+              title="Open in Google Maps"
+            >
+              <MapIcon aria-hidden="true" />
+            </a>
+          )}
+          {onToggleBookmark && (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => onToggleBookmark(place)}
+              aria-pressed={bookmarked}
+              aria-label={bookmarked ? `Remove ${placeName(place)} from bookmarks` : `Bookmark ${placeName(place)}`}
+            >
+              {bookmarked ? <BookmarkCheck className="text-brand" /> : <Bookmark />}
+            </Button>
+          )}
+        </div>
         {onAdd && (
           <Button
             variant={added ? "secondary" : "outline"}

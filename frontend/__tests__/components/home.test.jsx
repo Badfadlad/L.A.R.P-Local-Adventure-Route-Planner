@@ -127,11 +127,20 @@ test("the button is disabled while the request is running", async () => {
   expect(await screen.findByText("North Park · Food, Museum · Dinner · Romantic · Under $70")).toBeInTheDocument();
 });
 
-test("quick picks still fill the text box", async () => {
+test("a quick pick fills the text box and plans the day right away", async () => {
+  recommendationsApi.create.mockResolvedValue({ data: response });
   render(<Home />);
   await userEvent.click(screen.getByRole("button", { name: "Date night" }));
   expect(screen.getByLabelText(PROMPT_LABEL)).toHaveValue("Date night with dinner and a sunset view under $100");
-  expect(recommendationsApi.create).not.toHaveBeenCalled();
+  expect(recommendationsApi.create).toHaveBeenCalledWith("Date night with dinner and a sunset view under $100");
+  expect(await screen.findByRole("region", { name: "Recommended for you" })).toBeInTheDocument();
+});
+
+test("the tagline links to Discover, the Route Builder and Trips", () => {
+  render(<Home />);
+  expect(screen.getByRole("link", { name: "Find places" })).toHaveAttribute("href", "/discover");
+  expect(screen.getByRole("link", { name: "Build a route" })).toHaveAttribute("href", "/plan");
+  expect(screen.getByRole("link", { name: "Keep your spending in view" })).toHaveAttribute("href", "/trips");
 });
 
 describe("intent helpers", () => {
@@ -144,7 +153,8 @@ describe("intent helpers", () => {
   });
 
   test("discoverHref", () => {
-    expect(discoverHref({ categories: ["museum"], budget_total: null })).toBe("/discover");
+    expect(discoverHref({ categories: ["museum"], budget_total: null })).toBe("/discover?chips=museum");
+    expect(discoverHref({ categories: [], budget_total: null })).toBe("/discover");
     expect(discoverHref({ categories: ["beach"], budget_total: 0 })).toBe("/discover?chips=beach%2Cfree");
     expect(discoverHref({ categories: ["cafe", "food"], budget_total: 25 })).toBe("/discover?chips=food&budget=25");
     expect(discoverHref(undefined)).toBe("/discover");

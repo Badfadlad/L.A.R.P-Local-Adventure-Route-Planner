@@ -17,6 +17,7 @@ import { setPendingBudget } from "@/lib/activeTrip";
 import { planTrip } from "@/lib/planMyDay";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { sanitizeText } from "@/lib/validation";
 
 const QUICK_PICKS = [
@@ -24,6 +25,9 @@ const QUICK_PICKS = [
   { label: "Sunny afternoon", text: "A sunny afternoon at the beach, free" },
   { label: "Date night", text: "Date night with dinner and a sunset view under $100" },
 ];
+
+const TAGLINE_LINK =
+  "rounded underline-offset-4 outline-none hover:text-brand hover:underline focus-visible:underline focus-visible:ring-3 focus-visible:ring-ring/50";
 
 export default function Home() {
   const [prompt, setPrompt] = useState("");
@@ -53,10 +57,20 @@ export default function Home() {
     }
   }
 
-  async function planMyDay(e) {
+  function planMyDay(e) {
     e.preventDefault();
-    const clean = sanitizeText(prompt, 300);
-    if (!clean) return;
+    return runPlan(prompt);
+  }
+
+  /** A quick pick fills the box and plans the day straight away. */
+  function planQuickPick(text) {
+    setPrompt(text);
+    return runPlan(text);
+  }
+
+  async function runPlan(text) {
+    const clean = sanitizeText(text, 300);
+    if (!clean || loading || planning) return;
     setLoading(true);
     setError("");
     setPlanError("");
@@ -128,8 +142,9 @@ export default function Home() {
             <button
               key={pick.label}
               type="button"
-              onClick={() => setPrompt(pick.text)}
-              className="rounded-full bg-brand-soft/90 px-5 py-2 text-sm font-medium text-brand shadow-sm transition-colors outline-none hover:bg-white focus-visible:ring-3 focus-visible:ring-ring/50 sm:text-base"
+              onClick={() => planQuickPick(pick.text)}
+              disabled={loading || planning}
+              className="rounded-full bg-brand-soft/90 px-5 py-2 text-sm font-medium text-brand shadow-sm transition-colors outline-none hover:bg-white focus-visible:ring-3 disabled:cursor-wait disabled:opacity-70 focus-visible:ring-ring/50 sm:text-base"
             >
               {pick.label}
             </button>
@@ -137,8 +152,17 @@ export default function Home() {
         </div>
 
         <p className="mt-12 max-w-xs text-[0.7rem] font-medium tracking-[0.2em] text-balance text-slate-700 uppercase sm:max-w-none sm:text-sm sm:tracking-[0.25em] dark:text-slate-300">
-          Find places <span aria-hidden="true">/</span> Build a route <span aria-hidden="true">/</span> Keep your
-          spending in view
+          <Link href="/discover" className={TAGLINE_LINK}>
+            Find places
+          </Link>{" "}
+          <span aria-hidden="true">/</span>{" "}
+          <Link href="/plan" className={TAGLINE_LINK}>
+            Build a route
+          </Link>{" "}
+          <span aria-hidden="true">/</span>{" "}
+          <Link href="/trips" className={TAGLINE_LINK}>
+            Keep your spending in view
+          </Link>
         </p>
       </section>
 

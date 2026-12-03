@@ -273,6 +273,41 @@ def test_ordering_is_stable_by_score_then_name(db):
     assert names(places_db.search(db, PlanIntent(categories=["park"]))) == ["A Park", "B Park"]
 
 
+@pytest.mark.parametrize(
+    "prompt, area",
+    [
+        ("coffee in mission hills", "Mission Hills"),
+        ("dumplings on convoy", "Kearny Mesa"),
+        ("lunch near utc", "University City"),
+        ("tacos in chula vista", "Chula Vista"),
+        ("a hike in rancho penasquitos", "Rancho Peñasquitos"),
+        ("a beach day in Del Mar", "Del Mar"),
+    ],
+)
+def test_more_neighborhoods_are_recognized(prompt, area):
+    assert parse(prompt).area == area
+
+
+def test_an_area_match_scores_3_and_beats_a_word_match(db):
+    place(db, "Coffee Diner", PlaceCategory.FOOD, "Downtown")
+    place(db, "Bread Shop", PlaceCategory.CAFE, "Hillcrest")
+    results = places_db.search(db, PlanIntent(area="Hillcrest", keywords=["coffee"]))
+    assert [(r.place.name, r.score) for r in results] == [("Bread Shop", 3), ("Coffee Diner", 2)]
+    assert results[0].reasons == ["In Hillcrest"]
+
+
+def test_the_best_place_of_each_requested_category_is_kept(db):
+    for i in range(12):
+        place(db, f"Museum {i:02d}", PlaceCategory.MUSEUM, "Balboa Park")
+    place(db, "Lunch Spot", PlaceCategory.FOOD, "Downtown")
+    place(db, "Other Lunch", PlaceCategory.FOOD, "Downtown")
+    results = places_db.search(db, PlanIntent(area="Balboa Park", categories=["museum", "food"]))
+    assert len(results) == 10
+    # 12 museums outscore lunch, but lunch still makes the list (last, as it scores lowest).
+    assert names(results)[-1] == "Lunch Spot"
+    assert names(results)[:9] == [f"Museum {i:02d}" for i in range(9)]
+
+
 # --- POST /api/v1/recommendations -------------------------------------------------
 
 URL = "/api/v1/recommendations"

@@ -102,4 +102,4 @@ class PlaceSearchParams(BaseModel):
     min_cost: float | None = Field(default=None, ge=0)
     max_cost: float | None = Field(default=None, ge=0, description="e.g. 25 for the 'Under $25' chip")
     skip: int = Field(default=0, ge=0)
-    limit: int = Field(default=20, ge=1, le=100)
+    limit: int = Field(default=20, ge=1, le=200)
