@@ -13,6 +13,7 @@
 from app.models.bookmark import Bookmark
 from app.models.enums import PlaceCategory, TransportMode, TripStatus
 from app.models.place import Place
+from app.models.refresh_token import RefreshToken
 from app.models.review import Review
 from app.models.trip import Trip, TripStop
 from app.models.user import User
@@ -24,6 +25,7 @@ __all__ = [
     "TripStop",
     "Bookmark",
     "Review",
+    "RefreshToken",
     "PlaceCategory",
     "TransportMode",
     "TripStatus",

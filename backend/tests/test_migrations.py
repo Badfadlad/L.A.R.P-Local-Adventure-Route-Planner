@@ -133,7 +133,7 @@ def test_check_database_is_current(url, engine):
         check_database_is_current(engine)
     command.upgrade(config, "head")
     check_database_is_current(engine)
-    assert current_revision(engine) == head_revision() == "0003_google_source_transport"
+    assert current_revision(engine) == head_revision() == "0004_refresh_tokens"
 
 
 def test_url_helpers():

@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    # Refresh token: lives only in an HttpOnly cookie and swaps for a new access token.
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 14
+    REFRESH_COOKIE_SECURE: bool = True  # HTTPS only; keep True in production
+    REFRESH_COOKIE_SAMESITE: str = "strict"  # use "none" only if frontend and API are on different sites
 
     # CORS (used by Part 5) - comma-separated string in .env
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:5173"
