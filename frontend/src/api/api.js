@@ -5,6 +5,7 @@ import axios from "axios";
 //   NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
 const api = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1",
+  withCredentials: true, // lets the browser send/receive the HttpOnly refresh cookie
   headers: {
     "Content-Type": "application/json",
   },
@@ -22,13 +23,40 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Security: if the backend says our token is no longer valid (expired or
-// tampered with), forget it right away instead of keeping a dead token around.
+// Swap the refresh cookie for a new access token. Requests that fail together share one call.
+let refreshing = null;
+export function refreshAccessToken() {
+  refreshing ||= api
+    .post("/auth/refresh")
+    .then((res) => {
+      localStorage.setItem("token", res.data.access_token);
+      return res.data.access_token;
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+// If the backend says our token expired (401), get a new one and retry once.
+// Only if that fails do we forget the login.
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const req = error?.config;
     if (error?.response?.status === 401 && typeof window !== "undefined") {
+      const isAuthCall = /\/auth\/(login|register|refresh|logout)/.test(req?.url || "");
+      if (req && !req._retried && !isAuthCall && localStorage.getItem("larp:session")) {
+        req._retried = true;
+        try {
+          req.headers.Authorization = `Bearer ${await refreshAccessToken()}`;
+          return api(req);
+        } catch {
+          // refresh failed: log out below
+        }
+      }
       localStorage.removeItem("token");
+      localStorage.removeItem("larp:session");
       window.dispatchEvent(new Event("larp:logout"));
     }
     return Promise.reject(error);

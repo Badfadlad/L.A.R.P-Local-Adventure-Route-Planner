@@ -14,9 +14,10 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import api from "@/api/api";
+import api, { refreshAccessToken } from "@/api/api";
 
 const TOKEN_KEY = "token";
+const SESSION_KEY = "larp:session"; // hint: "this browser has logged in", so a refresh is worth trying
 
 const AuthContext = createContext(null);
 
@@ -45,6 +46,14 @@ export function AuthProvider({ children }) {
       if (savedToken && isTokenExpired(savedToken)) {
         localStorage.removeItem(TOKEN_KEY);
         savedToken = null;
+      }
+      // No usable token but we logged in before: the refresh cookie may still be good.
+      if (!savedToken && localStorage.getItem(SESSION_KEY)) {
+        try {
+          savedToken = await refreshAccessToken();
+        } catch {
+          localStorage.removeItem(SESSION_KEY);
+        }
       }
       if (savedToken) {
         try {
@@ -79,6 +88,7 @@ export function AuthProvider({ children }) {
 
     const newToken = res.data.access_token;
     localStorage.setItem(TOKEN_KEY, newToken);
+    localStorage.setItem(SESSION_KEY, "1");
     setToken(newToken);
 
     const me = await api.get("/auth/me");
@@ -101,7 +111,9 @@ export function AuthProvider({ children }) {
   );
 
   const logout = useCallback(() => {
+    Promise.resolve(api.post("/auth/logout")).catch(() => {}); // ends the session on the server too
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(SESSION_KEY);
     localStorage.removeItem("activeTripId");
     setToken(null);
     setUser(null);
